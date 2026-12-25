@@ -27,6 +27,9 @@ func MarshalSingleKey(u *SingleKey, buf []byte) ([]byte, error) {
 }
 
 func marshalSingleKeyWithDepth(u *SingleKey, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -190,6 +193,9 @@ func MarshalUserProfile(u *UserProfile, buf []byte) ([]byte, error) {
 }
 
 func marshalUserProfileWithDepth(u *UserProfile, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -438,6 +444,9 @@ func MarshalNestedPayload(u *NestedPayload, buf []byte) ([]byte, error) {
 }
 
 func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -1006,6 +1015,9 @@ func MarshalOuterMessage(u *OuterMessage, buf []byte) ([]byte, error) {
 }
 
 func marshalOuterMessageWithDepth(u *OuterMessage, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -1249,6 +1261,9 @@ func MarshalRecursiveNode(u *RecursiveNode, buf []byte) ([]byte, error) {
 }
 
 func marshalRecursiveNodeWithDepth(u *RecursiveNode, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}

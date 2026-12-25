@@ -408,6 +408,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		buf.WriteString("}\n\n")
 
 		fmt.Fprintf(&buf, "func marshal%sWithDepth(u *%s, buf []byte, depth int) ([]byte, error) {\n", s.Name, s.Name)
+		fmt.Fprintf(&buf, "\tif u == nil {\n\t\treturn nil, %sErrNilSource\n\t}\n", prefix)
 		fmt.Fprintf(&buf, "\tif depth > %sDefaultMaxDepth {\n", prefix)
 		fmt.Fprintf(&buf, "\t\treturn nil, %sErrMaxDepthExceeded\n", prefix)
 		buf.WriteString("\t}\n")

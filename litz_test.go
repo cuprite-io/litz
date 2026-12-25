@@ -1564,6 +1564,30 @@ func TestUnmarshalRejectsNilDestination(t *testing.T) {
 	}
 }
 
+func TestMarshalRejectsNilSource(t *testing.T) {
+	tests := []struct {
+		name    string
+		marshal func() ([]byte, error)
+	}{
+		{"SingleKey", func() ([]byte, error) { return MarshalSingleKey(nil, nil) }},
+		{"UserProfile", func() ([]byte, error) { return MarshalUserProfile(nil, nil) }},
+		{"NestedPayload", func() ([]byte, error) { return MarshalNestedPayload(nil, nil) }},
+		{"OuterMessage", func() ([]byte, error) { return MarshalOuterMessage(nil, nil) }},
+		{"RecursiveNode", func() ([]byte, error) { return MarshalRecursiveNode(nil, nil) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf, err := tc.marshal()
+			if !errors.Is(err, litz.ErrNilSource) {
+				t.Errorf("expected ErrNilSource, got %v", err)
+			}
+			if buf != nil {
+				t.Errorf("expected nil buffer on error, got %d bytes", len(buf))
+			}
+		})
+	}
+}
+
 func TestTableDrivenPayloadTruncation(t *testing.T) {
 	testCases := []struct {
 		name          string

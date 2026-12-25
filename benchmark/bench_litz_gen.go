@@ -27,6 +27,9 @@ func MarshalSmallLitzPayload(u *SmallLitzPayload, buf []byte) ([]byte, error) {
 }
 
 func marshalSmallLitzPayloadWithDepth(u *SmallLitzPayload, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -190,6 +193,9 @@ func MarshalMediumLitzPayload(u *MediumLitzPayload, buf []byte) ([]byte, error) 
 }
 
 func marshalMediumLitzPayloadWithDepth(u *MediumLitzPayload, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}
@@ -436,6 +442,9 @@ func MarshalLargeLitzPayload(u *LargeLitzPayload, buf []byte) ([]byte, error) {
 }
 
 func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int) ([]byte, error) {
+	if u == nil {
+		return nil, litz.ErrNilSource
+	}
 	if depth > litz.DefaultMaxDepth {
 		return nil, litz.ErrMaxDepthExceeded
 	}

@@ -1612,6 +1612,68 @@ func TestMarshalRejectsNilSource(t *testing.T) {
 	}
 }
 
+func TestPreservesNilVsEmptyCollections(t *testing.T) {
+	t.Run("GeneratedStrictAndLenient", func(t *testing.T) {
+		empty := &NestedPayload{
+			Numbers:   []int{},
+			Tags:      []string{},
+			Signature: []byte{},
+		}
+		nilved := &NestedPayload{}
+
+		for name, unmarshal := range map[string]func([]byte, *NestedPayload) error{
+			"strict":  UnmarshalNestedPayload,
+			"lenient": UnmarshalNestedPayloadLenient,
+		} {
+			bufEmpty, err := MarshalNestedPayload(empty, nil)
+			if err != nil {
+				t.Fatalf("%s: marshal empty: %v", name, err)
+			}
+			var outEmpty NestedPayload
+			if err := unmarshal(bufEmpty, &outEmpty); err != nil {
+				t.Fatalf("%s: unmarshal empty: %v", name, err)
+			}
+			if outEmpty.Numbers == nil || outEmpty.Tags == nil || outEmpty.Signature == nil {
+				t.Errorf("%s: empty-but-non-nil slices decoded as nil: %+v", name, outEmpty)
+			}
+			if !reflect.DeepEqual(*empty, outEmpty) {
+				t.Errorf("%s: empty round-trip mismatch: %+v vs %+v", name, *empty, outEmpty)
+			}
+
+			bufNil, err := MarshalNestedPayload(nilved, nil)
+			if err != nil {
+				t.Fatalf("%s: marshal nil: %v", name, err)
+			}
+			var outNil NestedPayload
+			if err := unmarshal(bufNil, &outNil); err != nil {
+				t.Fatalf("%s: unmarshal nil: %v", name, err)
+			}
+			if outNil.Numbers != nil || outNil.Tags != nil || outNil.Signature != nil {
+				t.Errorf("%s: nil slices decoded as non-nil: %+v", name, outNil)
+			}
+		}
+	})
+
+	t.Run("DynamicNilMapsAndSlices", func(t *testing.T) {
+		if _, typ, err := litz.MarshalAny(map[string]any(nil)); err != nil || typ != litz.TypeNull {
+			t.Errorf("nil map: got type %d err %v, want TypeNull", typ, err)
+		}
+		if _, typ, err := litz.MarshalAny([]int(nil)); err != nil || typ != litz.TypeNull {
+			t.Errorf("nil slice: got type %d err %v, want TypeNull", typ, err)
+		}
+		if _, typ, err := litz.MarshalAny(map[string]any{}); err != nil || typ != litz.TypeMap {
+			t.Errorf("empty map: got type %d err %v, want TypeMap", typ, err)
+		}
+		buf, typ, err := litz.MarshalAny([]int{})
+		if err != nil || typ != litz.TypeSlice {
+			t.Fatalf("empty slice: got type %d err %v, want TypeSlice", typ, err)
+		}
+		if iface := litz.NewDynamic(buf, typ).Interface(); iface == nil {
+			t.Errorf("empty slice Interface() = nil, want non-nil empty []any")
+		}
+	})
+}
+
 func TestMarshalIgnoresSliceCapacity(t *testing.T) {
 	mk := func(numCap, sigCap, tagCap int) *NestedPayload {
 		nums := make([]int, 2, numCap)

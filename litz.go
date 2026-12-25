@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.7.1"
+const Version = "v0.7.2"
 
 // HIBI Type Constants
 const (
@@ -1014,6 +1014,8 @@ type hibiKeyValue struct {
 
 // MarshalAny serializes any Go value into the HIBI format.
 // Returns the serialized bytes, type identifier, and error.
+// A nil value, nil map, nil slice, or nil []byte marshals as TypeNull,
+// preserving the distinction from empty-but-non-nil collections.
 func MarshalAny(v any) ([]byte, uint8, error) {
 	return marshalAnyWithDepth(v, 0)
 }
@@ -1117,12 +1119,18 @@ func marshalAnyWithDepth(v any, depth int) ([]byte, uint8, error) {
 		}
 		return val.buf, val.valType, nil
 	case map[string]any:
+		if val == nil {
+			return nil, TypeNull, nil
+		}
 		b, err := marshalMap(val, depth)
 		return b, TypeMap, err
 	default:
 		// Reflection fallback for other types (e.g. slices, structs)
 		rv := reflect.ValueOf(v)
 		if rv.Kind() == reflect.Map {
+			if rv.IsNil() {
+				return nil, TypeNull, nil
+			}
 			if rv.Type().Key().Kind() != reflect.String {
 				return nil, TypeNull, fmt.Errorf("litz.MarshalAny: unsupported map key type %s (only map[string]T is supported)", rv.Type().Key().Kind())
 			}
@@ -1134,6 +1142,9 @@ func marshalAnyWithDepth(v any, depth int) ([]byte, uint8, error) {
 			return b, TypeMap, err
 		}
 		if rv.Kind() == reflect.Slice {
+			if rv.IsNil() {
+				return nil, TypeNull, nil
+			}
 			b, err := marshalSlice(rv, depth)
 			return b, TypeSlice, err
 		}

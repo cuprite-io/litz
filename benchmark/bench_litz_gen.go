@@ -603,7 +603,11 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 		copy(buf[currentOffset:], sliceBytes)
 		currentOffset += uintptr(varSize)
 	} else {
-		mirror.Numbers.offset = 0
+		if u.Numbers != nil {
+			mirror.Numbers.offset = currentOffset
+		} else {
+			mirror.Numbers.offset = 0
+		}
 		mirror.Numbers.length = 0
 	}
 
@@ -629,7 +633,11 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 			currentOffset += uintptr(strLen)
 		}
 	} else {
-		mirror.Tags.offset = 0
+		if u.Tags != nil {
+			mirror.Tags.offset = currentOffset
+		} else {
+			mirror.Tags.offset = 0
+		}
 		mirror.Tags.length = 0
 	}
 
@@ -764,6 +772,8 @@ func unmarshalLargeLitzPayloadLenientWithDepth(buf []byte, u *LargeLitzPayload, 
 	if 8+unsafe.Offsetof(mirror.Numbers)+unsafe.Sizeof(mirror.Numbers) <= uintptr(len(buf)) {
 		if mirror.Numbers.length > 0 {
 			u.Numbers = unsafe.Slice((*int64)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Numbers.offset)), mirror.Numbers.length)
+		} else if mirror.Numbers.offset != 0 {
+			u.Numbers = []int64{}
 		} else {
 			u.Numbers = nil
 		}
@@ -789,6 +799,8 @@ func unmarshalLargeLitzPayloadLenientWithDepth(buf []byte, u *LargeLitzPayload, 
 				}
 			}
 			u.Tags = slice
+		} else if mirror.Tags.offset != 0 {
+			u.Tags = []string{}
 		} else {
 			u.Tags = nil
 		}
@@ -883,6 +895,8 @@ func unmarshalLargeLitzPayloadStrictWithDepth(buf []byte, u *LargeLitzPayload, d
 	}
 	if mirror.Numbers.length > 0 {
 		u.Numbers = unsafe.Slice((*int64)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Numbers.offset)), mirror.Numbers.length)
+	} else if mirror.Numbers.offset != 0 {
+		u.Numbers = []int64{}
 	} else {
 		u.Numbers = nil
 	}
@@ -906,6 +920,8 @@ func unmarshalLargeLitzPayloadStrictWithDepth(buf []byte, u *LargeLitzPayload, d
 			}
 		}
 		u.Tags = slice
+	} else if mirror.Tags.offset != 0 {
+		u.Tags = []string{}
 	} else {
 		u.Tags = nil
 	}

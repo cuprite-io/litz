@@ -651,7 +651,11 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 			currentOffset += uintptr(strLen)
 		}
 	} else {
-		mirror.Tags.offset = 0
+		if u.Tags != nil {
+			mirror.Tags.offset = currentOffset
+		} else {
+			mirror.Tags.offset = 0
+		}
 		mirror.Tags.length = 0
 	}
 
@@ -668,7 +672,11 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 		copy(buf[currentOffset:], sliceBytes)
 		currentOffset += uintptr(varSize)
 	} else {
-		mirror.Numbers.offset = 0
+		if u.Numbers != nil {
+			mirror.Numbers.offset = currentOffset
+		} else {
+			mirror.Numbers.offset = 0
+		}
 		mirror.Numbers.length = 0
 	}
 
@@ -683,7 +691,11 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 		copy(buf[currentOffset:], u.Signature)
 		currentOffset += uintptr(SignatureLen)
 	} else {
-		mirror.Signature.offset = 0
+		if u.Signature != nil {
+			mirror.Signature.offset = currentOffset
+		} else {
+			mirror.Signature.offset = 0
+		}
 		mirror.Signature.length = 0
 	}
 
@@ -842,6 +854,8 @@ func unmarshalNestedPayloadLenientWithDepth(buf []byte, u *NestedPayload, depth 
 				}
 			}
 			u.Tags = slice
+		} else if mirror.Tags.offset != 0 {
+			u.Tags = []string{}
 		} else {
 			u.Tags = nil
 		}
@@ -849,6 +863,8 @@ func unmarshalNestedPayloadLenientWithDepth(buf []byte, u *NestedPayload, depth 
 	if 8+unsafe.Offsetof(mirror.Numbers)+unsafe.Sizeof(mirror.Numbers) <= uintptr(len(buf)) {
 		if mirror.Numbers.length > 0 {
 			u.Numbers = unsafe.Slice((*int)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Numbers.offset)), mirror.Numbers.length)
+		} else if mirror.Numbers.offset != 0 {
+			u.Numbers = []int{}
 		} else {
 			u.Numbers = nil
 		}
@@ -856,6 +872,8 @@ func unmarshalNestedPayloadLenientWithDepth(buf []byte, u *NestedPayload, depth 
 	if 8+unsafe.Offsetof(mirror.Signature)+unsafe.Sizeof(mirror.Signature) <= uintptr(len(buf)) {
 		if mirror.Signature.length > 0 {
 			u.Signature = unsafe.Slice((*byte)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Signature.offset)), mirror.Signature.length)
+		} else if mirror.Signature.offset != 0 {
+			u.Signature = []byte{}
 		} else {
 			u.Signature = nil
 		}
@@ -977,16 +995,22 @@ func unmarshalNestedPayloadStrictWithDepth(buf []byte, u *NestedPayload, depth i
 			}
 		}
 		u.Tags = slice
+	} else if mirror.Tags.offset != 0 {
+		u.Tags = []string{}
 	} else {
 		u.Tags = nil
 	}
 	if mirror.Numbers.length > 0 {
 		u.Numbers = unsafe.Slice((*int)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Numbers.offset)), mirror.Numbers.length)
+	} else if mirror.Numbers.offset != 0 {
+		u.Numbers = []int{}
 	} else {
 		u.Numbers = nil
 	}
 	if mirror.Signature.length > 0 {
 		u.Signature = unsafe.Slice((*byte)(unsafe.Add(unsafe.Pointer(&buf[0]), mirror.Signature.offset)), mirror.Signature.length)
+	} else if mirror.Signature.offset != 0 {
+		u.Signature = []byte{}
 	} else {
 		u.Signature = nil
 	}

@@ -2,6 +2,7 @@ package litz_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -2170,6 +2171,481 @@ func TestEmptyDynamicTypesPreserved(t *testing.T) {
 		}
 		if outNil.Metadata != nil {
 			t.Errorf("expected nil Metadata for nil input, got %v (%T)", outNil.Metadata, outNil.Metadata)
+		}
+	})
+}
+
+type testCustomStringSlice []string
+type testCustomIntMap map[int]string
+
+type testCloneItem struct {
+	Name  string
+	Count int
+}
+
+type testCloneCustom struct {
+	Val    string
+	cloned bool
+}
+
+func (c *testCloneCustom) Clone() *testCloneCustom {
+	return &testCloneCustom{
+		Val:    c.Val + "-cloned",
+		cloned: true,
+	}
+}
+
+type testCycleNode struct {
+	Val  int
+	Next *testCycleNode
+}
+
+type testUnexportedField struct {
+	secret int
+}
+
+func TestCloneSafetyAndCorrectness(t *testing.T) {
+	t.Run("BasicAndPrimitives", func(t *testing.T) {
+		// Primitives
+		if v, err := litz.Clone(42); err != nil || v != 42 {
+			t.Fatalf("Clone(42) = %v, %v", v, err)
+		}
+		if v, err := litz.Clone(uint64(100)); err != nil || v != uint64(100) {
+			t.Fatalf("Clone(uint64) = %v, %v", v, err)
+		}
+		if v, err := litz.Clone(3.14); err != nil || v != 3.14 {
+			t.Fatalf("Clone(float) = %v, %v", v, err)
+		}
+		if v, err := litz.Clone(true); err != nil || v != true {
+			t.Fatalf("Clone(bool) = %v, %v", v, err)
+		}
+		if v, err := litz.Clone(nil); err != nil || v != nil {
+			t.Fatalf("Clone(nil) = %v, %v", v, err)
+		}
+
+		// Strings
+		str := "hello world"
+		clonedStr, err := litz.Clone(str)
+		if err != nil || clonedStr != str {
+			t.Fatalf("Clone(str) = %v, %v", clonedStr, err)
+		}
+
+		// Byte slices (preserve typed nil vs empty slice)
+		var nilBytes []byte
+		if b, err := litz.Clone(nilBytes); err != nil {
+			t.Fatalf("Clone(nilBytes) error: %v", err)
+		} else if typedB, ok := b.([]byte); !ok || typedB != nil {
+			t.Fatalf("Clone(nilBytes) = %#v, want ([]byte)(nil)", b)
+		}
+		var nilMap map[string]any
+		if m, err := litz.Clone(nilMap); err != nil {
+			t.Fatalf("Clone(nilMap) error: %v", err)
+		} else if typedM, ok := m.(map[string]any); !ok || typedM != nil {
+			t.Fatalf("Clone(nilMap) = %#v, want (map[string]any)(nil)", m)
+		}
+		var nilDyn *litz.Dynamic
+		if d, err := litz.Clone(nilDyn); err != nil {
+			t.Fatalf("Clone(nilDyn) error: %v", err)
+		} else if typedD, ok := d.(*litz.Dynamic); !ok || typedD != nil {
+			t.Fatalf("Clone(nilDyn) = %#v, want (*litz.Dynamic)(nil)", d)
+		}
+		emptyBytes := []byte{}
+		if b, err := litz.Clone(emptyBytes); err != nil || b == nil || len(b.([]byte)) != 0 {
+			t.Fatalf("Clone(emptyBytes) = %v, %v", b, err)
+		}
+		dataBytes := []byte("payload")
+		clonedBytes, err := litz.Clone(dataBytes)
+		if err != nil || !reflect.DeepEqual(dataBytes, clonedBytes) {
+			t.Fatalf("Clone(dataBytes) = %v, %v", clonedBytes, err)
+		}
+		dataBytes[0] = 'X'
+		if clonedBytes.([]byte)[0] == 'X' {
+			t.Fatalf("clonedBytes mutated after original changed")
+		}
+
+		// *Dynamic and Dynamic
+		dynSrc := []byte{1, 2, 3, 4}
+		dyn := litz.NewDynamic(dynSrc, litz.TypeBytes)
+		clonedDyn, err := litz.Clone(dyn)
+		if err != nil || clonedDyn == nil {
+			t.Fatalf("Clone(dyn) failed: %v", err)
+		}
+		dPtr := clonedDyn.(*litz.Dynamic)
+		if dPtr.Type() != litz.TypeBytes || len(dPtr.Bytes()) != 4 || dPtr.Bytes()[0] != 1 {
+			t.Fatalf("unexpected cloned dynamic contents: %v", dPtr)
+		}
+		dynSrc[0] = 99
+		if dPtr.Bytes()[0] == 99 {
+			t.Fatalf("cloned dynamic mutated after original changed")
+		}
+
+		clonedDynVal, err := litz.Clone(*dyn)
+		if err != nil {
+			t.Fatalf("Clone(Dynamic value) failed: %v", err)
+		}
+		dVal := clonedDynVal.(litz.Dynamic)
+		if dVal.Type() != litz.TypeBytes || len(dVal.Bytes()) != 4 || dVal.Bytes()[0] != 99 {
+			t.Fatalf("unexpected cloned Dynamic value contents: %v", dVal)
+		}
+		dynSrc[0] = 77
+		if dVal.Bytes()[0] == 77 {
+			t.Fatalf("cloned Dynamic value mutated after original changed")
+		}
+
+		// time.Time & *time.Time
+		now := time.Now()
+		clonedTime, err := litz.Clone(now)
+		if err != nil || !now.Equal(clonedTime.(time.Time)) {
+			t.Fatalf("Clone(time) = %v, %v", clonedTime, err)
+		}
+		clonedTimePtr, err := litz.Clone(&now)
+		if err != nil || clonedTimePtr == &now || !now.Equal(*clonedTimePtr.(*time.Time)) {
+			t.Fatalf("Clone(*time) = %v, %v", clonedTimePtr, err)
+		}
+
+		// Pointer to primitive
+		x := 999
+		px := &x
+		clonedPx, err := litz.Clone(px)
+		if err != nil || clonedPx == px || *clonedPx.(*int) != 999 {
+			t.Fatalf("Clone(px) = %v, %v", clonedPx, err)
+		}
+		*px = 111
+		if *clonedPx.(*int) != 999 {
+			t.Fatalf("cloned pointer value mutated when original changed")
+		}
+	})
+
+	t.Run("NamedSlicesAndMaps", func(t *testing.T) {
+		sl := testCustomStringSlice{"alpha", "beta"}
+		clonedSl, err := litz.Clone(sl)
+		if err != nil {
+			t.Fatalf("Clone(namedSlice) failed: %v", err)
+		}
+		typedSl, ok := clonedSl.(testCustomStringSlice)
+		if !ok {
+			t.Fatalf("expected testCustomStringSlice, got %T", clonedSl)
+		}
+		if len(typedSl) != 2 || typedSl[0] != "alpha" || typedSl[1] != "beta" {
+			t.Fatalf("unexpected cloned content: %v", typedSl)
+		}
+		sl[0] = "mutated"
+		if typedSl[0] == "mutated" {
+			t.Fatalf("cloned named slice was shallow")
+		}
+
+		mp := testCustomIntMap{1: "first", 2: "second"}
+		clonedMp, err := litz.Clone(mp)
+		if err != nil {
+			t.Fatalf("Clone(namedMap) failed: %v", err)
+		}
+		typedMp, ok := clonedMp.(testCustomIntMap)
+		if !ok {
+			t.Fatalf("expected testCustomIntMap, got %T", clonedMp)
+		}
+		if len(typedMp) != 2 || typedMp[1] != "first" {
+			t.Fatalf("unexpected cloned content: %v", typedMp)
+		}
+		mp[1] = "mutated"
+		if typedMp[1] == "mutated" {
+			t.Fatalf("cloned named map was shallow")
+		}
+	})
+
+	t.Run("PointerSlicesAndAliasing", func(t *testing.T) {
+		i1 := &testCloneItem{Name: "item1", Count: 10}
+		i2 := &testCloneItem{Name: "item2", Count: 20}
+		slice := []*testCloneItem{i1, i2, i1}
+
+		cloned, err := litz.Clone(slice)
+		if err != nil {
+			t.Fatalf("Clone(pointerSlice) failed: %v", err)
+		}
+		clonedSlice, ok := cloned.([]*testCloneItem)
+		if !ok {
+			t.Fatalf("expected []*testCloneItem, got %T", cloned)
+		}
+		if len(clonedSlice) != 3 {
+			t.Fatalf("expected len 3, got %d", len(clonedSlice))
+		}
+
+		// Ensure elements are new pointers
+		if clonedSlice[0] == i1 {
+			t.Fatalf("clonedSlice[0] has identical pointer to original")
+		}
+		if clonedSlice[1] == i2 {
+			t.Fatalf("clonedSlice[1] has identical pointer to original")
+		}
+		if clonedSlice[0].Name != "item1" || clonedSlice[0].Count != 10 {
+			t.Fatalf("unexpected content in clonedSlice[0]: %v", clonedSlice[0])
+		}
+
+		// Ensure pointer aliasing inside graph is preserved
+		if clonedSlice[0] != clonedSlice[2] {
+			t.Fatalf("pointer aliasing not preserved: clonedSlice[0] (%p) != clonedSlice[2] (%p)", clonedSlice[0], clonedSlice[2])
+		}
+
+		// Mutating original does not affect clone
+		i1.Name = "modified"
+		if clonedSlice[0].Name != "item1" {
+			t.Fatalf("mutation of original affected cloned slice")
+		}
+	})
+
+	t.Run("CustomCloneMethod", func(t *testing.T) {
+		custom := &testCloneCustom{Val: "original"}
+		cloned, err := litz.Clone(custom)
+		if err != nil {
+			t.Fatalf("Clone(custom) failed: %v", err)
+		}
+		typed, ok := cloned.(*testCloneCustom)
+		if !ok {
+			t.Fatalf("expected *testCloneCustom, got %T", cloned)
+		}
+		if typed.Val != "original-cloned" || !typed.cloned {
+			t.Fatalf("custom Clone method was not invoked: %v", typed)
+		}
+
+		// In slice (with pointer aliasing preserved)
+		slice := []*testCloneCustom{custom, custom}
+		clonedSliceAny, err := litz.Clone(slice)
+		if err != nil {
+			t.Fatalf("Clone(customSlice) failed: %v", err)
+		}
+		clonedSlice := clonedSliceAny.([]*testCloneCustom)
+		if clonedSlice[0].Val != "original-cloned" || !clonedSlice[0].cloned {
+			t.Fatalf("custom Clone method was not invoked in slice: %v", clonedSlice[0])
+		}
+		if clonedSlice[0] != clonedSlice[1] {
+			t.Fatalf("custom Clone slice aliasing not preserved: %p != %p", clonedSlice[0], clonedSlice[1])
+		}
+
+		// Multi-field value struct preserving pointer aliasing across fields
+		type pair struct {
+			A *testCloneItem
+			B *testCloneItem
+		}
+		shared := &testCloneItem{Name: "shared", Count: 7}
+		clonedPairAny, err := litz.Clone(pair{A: shared, B: shared})
+		if err != nil {
+			t.Fatalf("Clone(pair) failed: %v", err)
+		}
+		clonedPair := clonedPairAny.(pair)
+		if clonedPair.A == shared || clonedPair.A != clonedPair.B {
+			t.Fatalf("struct field pointer aliasing not preserved: A=%p B=%p orig=%p", clonedPair.A, clonedPair.B, shared)
+		}
+	})
+
+	t.Run("NestedMapsAndSlices", func(t *testing.T) {
+		nested := map[string]any{
+			"inner_map": map[string]int{
+				"one": 1,
+				"two": 2,
+			},
+			"inner_slice": []string{"hello", "world"},
+			"slice_of_maps": []map[string]any{
+				{"k": "v"},
+			},
+		}
+
+		cloned, err := litz.Clone(nested)
+		if err != nil {
+			t.Fatalf("Clone(nested) failed: %v", err)
+		}
+		typed := cloned.(map[string]any)
+
+		// Mutate original inner map
+		nested["inner_map"].(map[string]int)["one"] = 999
+		if typed["inner_map"].(map[string]int)["one"] != 1 {
+			t.Fatalf("nested map mutation leaked into clone")
+		}
+
+		// Mutate original inner slice
+		nested["inner_slice"].([]string)[0] = "mutated"
+		if typed["inner_slice"].([]string)[0] != "hello" {
+			t.Fatalf("nested slice mutation leaked into clone")
+		}
+
+		// Mutate original slice of maps
+		nested["slice_of_maps"].([]map[string]any)[0]["k"] = "mutated"
+		if typed["slice_of_maps"].([]map[string]any)[0]["k"] != "v" {
+			t.Fatalf("nested slice_of_maps mutation leaked into clone")
+		}
+	})
+
+	t.Run("Cycles", func(t *testing.T) {
+		// 1. Cyclic Map
+		m := make(map[string]any)
+		m["self"] = m
+		clonedM, err := litz.Clone(m)
+		if err != nil {
+			t.Fatalf("Clone(cyclicMap) failed: %v", err)
+		}
+		typedM, ok := clonedM.(map[string]any)
+		if !ok || typedM == nil {
+			t.Fatalf("expected non-nil map[string]any")
+		}
+		if reflect.ValueOf(typedM).Pointer() == reflect.ValueOf(m).Pointer() {
+			t.Fatalf("cloned map aliases original map")
+		}
+		selfM, ok := typedM["self"].(map[string]any)
+		if !ok || reflect.ValueOf(selfM).Pointer() != reflect.ValueOf(typedM).Pointer() {
+			t.Fatalf("cyclic map topology not preserved: %#v", typedM["self"])
+		}
+
+		// 2. Cyclic Slice
+		s := make([]any, 1)
+		s[0] = s
+		clonedS, err := litz.Clone(s)
+		if err != nil {
+			t.Fatalf("Clone(cyclicSlice) failed: %v", err)
+		}
+		typedS, ok := clonedS.([]any)
+		if !ok || typedS == nil {
+			t.Fatalf("expected non-nil []any")
+		}
+		if reflect.ValueOf(typedS).Pointer() == reflect.ValueOf(s).Pointer() {
+			t.Fatalf("cloned slice aliases original slice")
+		}
+		if len(typedS) != 1 {
+			t.Fatalf("expected len 1, got %d", len(typedS))
+		}
+		selfS, ok := typedS[0].([]any)
+		if !ok || reflect.ValueOf(selfS).Pointer() != reflect.ValueOf(typedS).Pointer() {
+			t.Fatalf("cyclic slice topology not preserved: %#v", typedS[0])
+		}
+
+		// 3. Cyclic Pointer-to-Slice (*[]any)
+		ps := []any{nil}
+		pps := &ps
+		ps[0] = pps
+		clonedPpsAny, err := litz.Clone(pps)
+		if err != nil {
+			t.Fatalf("Clone(cyclicPtrSlice) failed: %v", err)
+		}
+		clonedPps, ok := clonedPpsAny.(*[]any)
+		if !ok || clonedPps == nil || clonedPps == pps {
+			t.Fatalf("expected distinct *[]any, got %T (%p)", clonedPpsAny, clonedPps)
+		}
+		if (*clonedPps)[0] != clonedPps {
+			t.Fatalf("cyclic pointer-to-slice topology not preserved: %v vs %p", (*clonedPps)[0], clonedPps)
+		}
+
+		// 4. Cyclic Struct Pointer
+		node := &testCycleNode{Val: 42}
+		node.Next = node
+		clonedNodeAny, err := litz.Clone(node)
+		if err != nil {
+			t.Fatalf("Clone(cyclicNode) failed: %v", err)
+		}
+		clonedNode, ok := clonedNodeAny.(*testCycleNode)
+		if !ok || clonedNode == nil {
+			t.Fatalf("expected non-nil *testCycleNode")
+		}
+		if clonedNode == node {
+			t.Fatalf("cloned node is identical pointer to original")
+		}
+		if clonedNode.Val != 42 {
+			t.Fatalf("expected val 42, got %d", clonedNode.Val)
+		}
+		if clonedNode.Next != clonedNode {
+			t.Fatalf("cyclic struct node topology not preserved: %p vs %p", clonedNode.Next, clonedNode)
+		}
+
+		// 5. Mutual cycle A -> B -> A
+		a := &testCycleNode{Val: 1}
+		b := &testCycleNode{Val: 2}
+		a.Next = b
+		b.Next = a
+		clonedAany, err := litz.Clone(a)
+		if err != nil {
+			t.Fatalf("Clone(mutualCycle) failed: %v", err)
+		}
+		clonedA := clonedAany.(*testCycleNode)
+		clonedB := clonedA.Next
+		if clonedA == a || clonedB == b {
+			t.Fatalf("cloned nodes alias original pointers")
+		}
+		if clonedA.Val != 1 || clonedB.Val != 2 {
+			t.Fatalf("unexpected values: %d, %d", clonedA.Val, clonedB.Val)
+		}
+		if clonedB.Next != clonedA {
+			t.Fatalf("mutual cycle not preserved: %p -> %p -> %p", clonedA, clonedB, clonedB.Next)
+		}
+	})
+
+	t.Run("UnsupportedTypesReturnError", func(t *testing.T) {
+		// Channels
+		ch := make(chan int)
+		if _, err := litz.Clone(ch); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for chan, got %v", err)
+		}
+		if res := litz.CloneAny(ch); res != nil {
+			t.Fatalf("expected nil from CloneAny(chan), got %v", res)
+		}
+
+		// Functions
+		fn := func() {}
+		if _, err := litz.Clone(fn); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for func, got %v", err)
+		}
+		if res := litz.CloneAny(fn); res != nil {
+			t.Fatalf("expected nil from CloneAny(func), got %v", res)
+		}
+
+		// unsafe.Pointer
+		uptr := unsafe.Pointer(&ch)
+		if _, err := litz.Clone(uptr); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for unsafe.Pointer, got %v", err)
+		}
+		if res := litz.CloneAny(uptr); res != nil {
+			t.Fatalf("expected nil from CloneAny(unsafe.Pointer), got %v", res)
+		}
+
+		// Struct with unexported fields lacking Clone
+		unexp := testUnexportedField{secret: 123}
+		if _, err := litz.Clone(unexp); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for struct with unexported field, got %v", err)
+		}
+		if res := litz.CloneAny(unexp); res != nil {
+			t.Fatalf("expected nil from CloneAny(unexported), got %v", res)
+		}
+
+		// Pointer to struct with unexported fields lacking Clone
+		unexpPtr := &testUnexportedField{secret: 123}
+		if _, err := litz.Clone(unexpPtr); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for *struct with unexported field, got %v", err)
+		}
+		if res := litz.CloneAny(unexpPtr); res != nil {
+			t.Fatalf("expected nil from CloneAny(*unexported), got %v", res)
+		}
+
+		// Slice containing unsupported type
+		sliceWithChan := []any{ch}
+		if _, err := litz.Clone(sliceWithChan); !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable for slice containing chan, got %v", err)
+		}
+		if res := litz.CloneAny(sliceWithChan); res != nil {
+			t.Fatalf("expected nil from CloneAny(sliceWithChan), got %v", res)
+		}
+	})
+
+	t.Run("DepthLimitExceeded", func(t *testing.T) {
+		// Create an acyclic chain of 70 nodes (> DefaultMaxDepth = 64)
+		head := &testCycleNode{Val: 0}
+		curr := head
+		for i := 1; i <= 70; i++ {
+			next := &testCycleNode{Val: i}
+			curr.Next = next
+			curr = next
+		}
+
+		_, err := litz.Clone(head)
+		if !errors.Is(err, litz.ErrMaxDepthExceeded) {
+			t.Fatalf("expected ErrMaxDepthExceeded, got %v", err)
+		}
+		if res := litz.CloneAny(head); res != nil {
+			t.Fatalf("expected nil from CloneAny when depth exceeded, got %v", res)
 		}
 	})
 }

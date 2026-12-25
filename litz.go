@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.4.1"
+const Version = "v0.5.0"
 
 // HIBI Type Constants
 const (
@@ -43,6 +43,7 @@ var (
 	ErrChecksumMismatch   = errors.New("litz.Unmarshal: checksum validation mismatch")
 	ErrInvalidHIBIType    = errors.New("litz.Dynamic: invalid type for this operation")
 	ErrMaxDepthExceeded   = errors.New("litz: maximum recursion depth exceeded")
+	ErrNotDeepCopyable    = errors.New("litz: value cannot be deep-copied")
 )
 
 // DefaultMaxDepth is the default maximum recursion depth allowed during
@@ -533,50 +534,473 @@ func (d *Dynamic) Slice() []*Dynamic {
 	return slice
 }
 
-// CloneAny performs a deep copy of common interface{} types to prevent use-after-free.
-func CloneAny(v any) any {
-	return cloneAnyWithDepth(v, 0)
+// visitKey uniquely identifies an object during deep copy to safely detect
+// and reconstruct cycles while avoiding false collisions.
+type visitKey struct {
+	ptr  uintptr
+	rtyp reflect.Type
+	len  int
 }
 
-func cloneAnyWithDepth(v any, depth int) any {
-	if depth > DefaultMaxDepth || v == nil {
+// Clone creates a deep copy of Go values (primitives, strings, slices, maps, *Dynamic,
+// pointers, and structs supporting a Clone method) while safely tracking recursion depth and
+// object cycles to prevent stack exhaustion. For generated Litz structs, callers should prefer
+// calling the generated Clone() method directly on static types to avoid reflection overhead.
+//
+// If an unsupported or non-copyable type is encountered (such as channels, functions,
+// unsafe pointers, or structs with unexported fields lacking a Clone method),
+// ErrNotDeepCopyable is returned.
+// If recursion exceeds DefaultMaxDepth, ErrMaxDepthExceeded is returned.
+func Clone(v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	return cloneWithDepthAndVisited(v, 0, nil)
+}
+
+// CloneAny performs a deep copy of common interface{} types to prevent use-after-free.
+// It returns a deep copy of v, or nil if cloning fails or an unsupported type is encountered.
+func CloneAny(v any) any {
+	cloned, _ := Clone(v)
+	return cloned
+}
+
+var errType = reflect.TypeOf((*error)(nil)).Elem()
+
+func cloneSliceCopy[T any](s []T) []T {
+	if s == nil {
 		return nil
 	}
+	res := make([]T, len(s))
+	copy(res, s)
+	return res
+}
+
+func cloneDynamicValue(buf []byte, valType uint8) Dynamic {
+	if buf == nil {
+		return Dynamic{buf: nil, valType: valType}
+	}
+	b := make([]byte, len(buf))
+	copy(b, buf)
+	return Dynamic{buf: b, valType: valType}
+}
+
+func ensureVisited(visited map[visitKey]any) map[visitKey]any {
+	if visited == nil {
+		return make(map[visitKey]any)
+	}
+	return visited
+}
+
+func tryCustomClone(rv reflect.Value) (any, bool, error) {
+	m := rv.MethodByName("Clone")
+	if !m.IsValid() || m.Type().NumIn() != 0 {
+		return nil, false, nil
+	}
+	numOut := m.Type().NumOut()
+	if numOut == 1 {
+		return m.Call(nil)[0].Interface(), true, nil
+	}
+	if numOut == 2 && m.Type().Out(1).Implements(errType) {
+		results := m.Call(nil)
+		if !results[1].IsNil() {
+			return nil, true, results[1].Interface().(error)
+		}
+		return results[0].Interface(), true, nil
+	}
+	return nil, false, nil
+}
+
+func resolveClonedValue(cloned any, targetType reflect.Type) (reflect.Value, error) {
+	if cloned == nil {
+		switch targetType.Kind() {
+		case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map:
+			return reflect.Zero(targetType), nil
+		default:
+			return reflect.Value{}, ErrNotDeepCopyable
+		}
+	}
+	val := reflect.ValueOf(cloned)
+	if val.Type().AssignableTo(targetType) {
+		return val, nil
+	}
+	if val.Type().ConvertibleTo(targetType) {
+		return val.Convert(targetType), nil
+	}
+	return reflect.Value{}, ErrNotDeepCopyable
+}
+
+func cloneStructFields(src, dst reflect.Value, structType reflect.Type, depth int, visited map[visitKey]any) error {
+	for i := 0; i < structType.NumField(); i++ {
+		if !structType.Field(i).IsExported() {
+			return ErrNotDeepCopyable
+		}
+	}
+	for i := 0; i < structType.NumField(); i++ {
+		clonedField, err := cloneWithDepthAndVisited(src.Field(i).Interface(), depth+1, visited)
+		if err != nil {
+			return err
+		}
+		resolved, err := resolveClonedValue(clonedField, structType.Field(i).Type)
+		if err != nil {
+			return err
+		}
+		dst.Field(i).Set(resolved)
+	}
+	return nil
+}
+
+func cloneWithDepthAndVisited(v any, depth int, visited map[visitKey]any) (any, error) {
+	if depth > DefaultMaxDepth {
+		return nil, ErrMaxDepthExceeded
+	}
+	if v == nil {
+		return nil, nil
+	}
+
 	switch val := v.(type) {
+	case int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, uintptr,
+		float32, float64,
+		complex64, complex128,
+		bool:
+		return val, nil
+
+	case string:
+		return strings.Clone(val), nil
+
+	case []byte:
+		return cloneSliceCopy(val), nil
+
 	case *Dynamic:
 		if val == nil {
-			return nil
+			return (*Dynamic)(nil), nil
 		}
-		b := make([]byte, len(val.buf))
-		copy(b, val.buf)
-		return &Dynamic{buf: b, valType: val.valType}
-	case string:
-		return strings.Clone(val)
-	case []byte:
-		b := make([]byte, len(val))
-		copy(b, val)
-		return b
-	case map[string]any:
-		m := make(map[string]any, len(val))
-		for k, valItem := range val {
-			m[k] = cloneAnyWithDepth(valItem, depth+1)
+		cloned := cloneDynamicValue(val.buf, val.valType)
+		return &cloned, nil
+
+	case Dynamic:
+		return cloneDynamicValue(val.buf, val.valType), nil
+
+	case time.Time:
+		return val, nil
+
+	case *time.Time:
+		if val == nil {
+			return (*time.Time)(nil), nil
 		}
-		return m
-	default:
-		// Fallback for slices, structs, primitives
-		rv := reflect.ValueOf(v)
-		if rv.Kind() == reflect.Slice {
-			resSlice := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
-			for i := 0; i < rv.Len(); i++ {
-				clonedVal := cloneAnyWithDepth(rv.Index(i).Interface(), depth+1)
-				if clonedVal != nil {
-					resSlice.Index(i).Set(reflect.ValueOf(clonedVal))
-				}
+		tCopy := *val
+		return &tCopy, nil
+
+	case []string:
+		if val == nil {
+			return ([]string)(nil), nil
+		}
+		res := make([]string, len(val))
+		for i := range val {
+			res[i] = strings.Clone(val[i])
+		}
+		return res, nil
+
+	case []int:
+		return cloneSliceCopy(val), nil
+	case []int8:
+		return cloneSliceCopy(val), nil
+	case []int16:
+		return cloneSliceCopy(val), nil
+	case []int32:
+		return cloneSliceCopy(val), nil
+	case []int64:
+		return cloneSliceCopy(val), nil
+	case []uint:
+		return cloneSliceCopy(val), nil
+	case []uint16:
+		return cloneSliceCopy(val), nil
+	case []uint32:
+		return cloneSliceCopy(val), nil
+	case []uint64:
+		return cloneSliceCopy(val), nil
+	case []float32:
+		return cloneSliceCopy(val), nil
+	case []float64:
+		return cloneSliceCopy(val), nil
+	case []bool:
+		return cloneSliceCopy(val), nil
+
+	case []any:
+		if val == nil {
+			return ([]any)(nil), nil
+		}
+		if len(val) == 0 {
+			return []any{}, nil
+		}
+		rv := reflect.ValueOf(val)
+		visited = ensureVisited(visited)
+		key := visitKey{ptr: rv.Pointer(), rtyp: rv.Type(), len: len(val)}
+		if existing, ok := visited[key]; ok {
+			return existing, nil
+		}
+		res := make([]any, len(val))
+		visited[key] = res
+		for i := range val {
+			clonedItem, err := cloneWithDepthAndVisited(val[i], depth+1, visited)
+			if err != nil {
+				return nil, err
 			}
-			return resSlice.Interface()
+			res[i] = clonedItem
 		}
-		return v
+		return res, nil
+
+	case map[string]any:
+		if val == nil {
+			return (map[string]any)(nil), nil
+		}
+		if len(val) == 0 {
+			return make(map[string]any), nil
+		}
+		rv := reflect.ValueOf(val)
+		visited = ensureVisited(visited)
+		key := visitKey{ptr: rv.Pointer(), rtyp: rv.Type(), len: 0}
+		if existing, ok := visited[key]; ok {
+			return existing, nil
+		}
+		m := make(map[string]any, len(val))
+		visited[key] = m
+		for k, valItem := range val {
+			clonedItem, err := cloneWithDepthAndVisited(valItem, depth+1, visited)
+			if err != nil {
+				return nil, err
+			}
+			m[k] = clonedItem
+		}
+		return m, nil
+
+	case map[string]string:
+		if val == nil {
+			return (map[string]string)(nil), nil
+		}
+		m := make(map[string]string, len(val))
+		for k, vStr := range val {
+			m[k] = strings.Clone(vStr)
+		}
+		return m, nil
+
+	case map[string][]byte:
+		if val == nil {
+			return (map[string][]byte)(nil), nil
+		}
+		m := make(map[string][]byte, len(val))
+		for k, b := range val {
+			m[k] = cloneSliceCopy(b)
+		}
+		return m, nil
+
+	default:
+		return cloneReflect(v, depth, visited)
 	}
+}
+
+func cloneReflect(v any, depth int, visited map[visitKey]any) (any, error) {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Bool,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64,
+		reflect.Complex64, reflect.Complex128:
+		return v, nil
+
+	case reflect.String:
+		strClone := strings.Clone(rv.String())
+		return reflect.ValueOf(strClone).Convert(rv.Type()).Interface(), nil
+
+	case reflect.Pointer:
+		return cloneReflectPointer(rv, depth, visited)
+
+	case reflect.Struct:
+		if cloned, ok, err := tryCustomClone(rv); ok {
+			return cloned, err
+		}
+		if rv.NumField() > 1 {
+			visited = ensureVisited(visited)
+		}
+		newStruct := reflect.New(rv.Type()).Elem()
+		if err := cloneStructFields(rv, newStruct, rv.Type(), depth, visited); err != nil {
+			return nil, err
+		}
+		return newStruct.Interface(), nil
+
+	case reflect.Slice:
+		return cloneReflectSlice(rv, depth, visited)
+
+	case reflect.Map:
+		return cloneReflectMap(rv, depth, visited)
+
+	case reflect.Array:
+		elemType := rv.Type().Elem()
+		if rv.Len() > 1 {
+			visited = ensureVisited(visited)
+		}
+		resArr := reflect.New(rv.Type()).Elem()
+		for i := 0; i < rv.Len(); i++ {
+			clonedElem, err := cloneWithDepthAndVisited(rv.Index(i).Interface(), depth+1, visited)
+			if err != nil {
+				return nil, err
+			}
+			resolved, err := resolveClonedValue(clonedElem, elemType)
+			if err != nil {
+				return nil, err
+			}
+			resArr.Index(i).Set(resolved)
+		}
+		return resArr.Interface(), nil
+
+	case reflect.Interface:
+		if rv.IsNil() {
+			return nil, nil
+		}
+		return cloneWithDepthAndVisited(rv.Elem().Interface(), depth+1, visited)
+
+	default:
+		return nil, ErrNotDeepCopyable
+	}
+}
+
+func cloneReflectPointer(rv reflect.Value, depth int, visited map[visitKey]any) (any, error) {
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type()).Interface(), nil
+	}
+	elem := rv.Elem()
+	elemType := elem.Type()
+
+	// Check visited before custom Clone so aliased pointers resolve to the same copy.
+	var key visitKey
+	if elemType.Size() > 0 {
+		visited = ensureVisited(visited)
+		key = visitKey{ptr: rv.Pointer(), rtyp: rv.Type(), len: 0}
+		if existing, ok := visited[key]; ok {
+			return existing, nil
+		}
+	}
+
+	if cloned, ok, err := tryCustomClone(rv); ok {
+		if err == nil && elemType.Size() > 0 {
+			visited[key] = cloned
+		}
+		return cloned, err
+	}
+
+	newPtr := reflect.New(elemType)
+	if elemType.Size() == 0 {
+		return newPtr.Interface(), nil
+	}
+	visited[key] = newPtr.Interface()
+
+	switch elem.Kind() {
+	case reflect.Bool,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64,
+		reflect.Complex64, reflect.Complex128:
+		newPtr.Elem().Set(elem)
+		return newPtr.Interface(), nil
+
+	case reflect.String:
+		strClone := strings.Clone(elem.String())
+		newPtr.Elem().Set(reflect.ValueOf(strClone).Convert(elemType))
+		return newPtr.Interface(), nil
+
+	case reflect.Struct:
+		if err := cloneStructFields(elem, newPtr.Elem(), elemType, depth, visited); err != nil {
+			return nil, err
+		}
+		return newPtr.Interface(), nil
+
+	default:
+		clonedInner, err := cloneWithDepthAndVisited(elem.Interface(), depth+1, visited)
+		if err != nil {
+			return nil, err
+		}
+		resolved, err := resolveClonedValue(clonedInner, elemType)
+		if err != nil {
+			return nil, err
+		}
+		newPtr.Elem().Set(resolved)
+		return newPtr.Interface(), nil
+	}
+}
+
+func cloneReflectSlice(rv reflect.Value, depth int, visited map[visitKey]any) (any, error) {
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type()).Interface(), nil
+	}
+	if rv.Len() == 0 {
+		return reflect.MakeSlice(rv.Type(), 0, 0).Interface(), nil
+	}
+	elemType := rv.Type().Elem()
+	if elemType.Size() == 0 {
+		return reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len()).Interface(), nil
+	}
+
+	visited = ensureVisited(visited)
+	key := visitKey{ptr: rv.Pointer(), rtyp: rv.Type(), len: rv.Len()}
+	if existing, ok := visited[key]; ok {
+		return existing, nil
+	}
+	resSlice := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+	visited[key] = resSlice.Interface()
+	for i := 0; i < rv.Len(); i++ {
+		clonedElem, err := cloneWithDepthAndVisited(rv.Index(i).Interface(), depth+1, visited)
+		if err != nil {
+			return nil, err
+		}
+		resolved, err := resolveClonedValue(clonedElem, elemType)
+		if err != nil {
+			return nil, err
+		}
+		resSlice.Index(i).Set(resolved)
+	}
+	return resSlice.Interface(), nil
+}
+
+func cloneReflectMap(rv reflect.Value, depth int, visited map[visitKey]any) (any, error) {
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type()).Interface(), nil
+	}
+	if rv.Len() == 0 {
+		return reflect.MakeMap(rv.Type()).Interface(), nil
+	}
+
+	visited = ensureVisited(visited)
+	key := visitKey{ptr: rv.Pointer(), rtyp: rv.Type(), len: 0}
+	if existing, ok := visited[key]; ok {
+		return existing, nil
+	}
+	resMap := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+	visited[key] = resMap.Interface()
+	keyType := rv.Type().Key()
+	valType := rv.Type().Elem()
+	iter := rv.MapRange()
+	for iter.Next() {
+		clonedK, err := cloneWithDepthAndVisited(iter.Key().Interface(), depth+1, visited)
+		if err != nil {
+			return nil, err
+		}
+		kSet, err := resolveClonedValue(clonedK, keyType)
+		if err != nil {
+			return nil, err
+		}
+		clonedV, err := cloneWithDepthAndVisited(iter.Value().Interface(), depth+1, visited)
+		if err != nil {
+			return nil, err
+		}
+		vSet, err := resolveClonedValue(clonedV, valType)
+		if err != nil {
+			return nil, err
+		}
+		resMap.SetMapIndex(kSet, vSet)
+	}
+	return resMap.Interface(), nil
 }
 
 // hibiKeyValue holds temporary data for serialization sorting

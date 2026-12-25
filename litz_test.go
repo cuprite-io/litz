@@ -553,10 +553,17 @@ func TestSchemaEvolution_BackwardCompatibility(t *testing.T) {
 	// Set Score = 3.14 (Score starts at mirror offset 16)
 	*(*float64)(unsafe.Pointer(&buf[16])) = 3.14
 
+	// The default (strict) unmarshal must reject the shorter old-schema payload.
+	var strictOutput UserProfile
+	if err := UnmarshalUserProfile(buf, &strictOutput); !errors.Is(err, litz.ErrBufferTooShort) {
+		t.Fatalf("Expected default UnmarshalUserProfile to reject shorter payload with ErrBufferTooShort, got: %v", err)
+	}
+
+	// Lenient unmarshal succeeds and defaults missing trailing fields.
 	var output UserProfile
-	err := UnmarshalUserProfile(buf, &output)
+	err := UnmarshalUserProfileLenient(buf, &output)
 	if err != nil {
-		t.Fatalf("Expected UnmarshalUserProfile to succeed on shorter old payload, got: %v", err)
+		t.Fatalf("Expected UnmarshalUserProfileLenient to succeed on shorter old payload, got: %v", err)
 	}
 
 	if output.Age != 42 {
@@ -589,18 +596,31 @@ func FuzzUnmarshalUserProfile(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var output UserProfile
 		_ = UnmarshalUserProfile(data, &output)
+		_ = UnmarshalUserProfileLenient(data, &output)
 	})
 }
 
-func TestGeneratedUnmarshalAcceptsEmptyMirror(t *testing.T) {
+func TestGeneratedUnmarshalLenientAcceptsEmptyMirror(t *testing.T) {
 	header := func() []byte {
 		return []byte{'L', 'T', 'Z', '0', 1, 0, 0, 0}
 	}
 
+	// The default (strict) unmarshal must reject a header-only payload.
+	t.Run("DefaultRejectsHeaderOnly", func(t *testing.T) {
+		var p UserProfile
+		if err := UnmarshalUserProfile(header(), &p); !errors.Is(err, litz.ErrBufferTooShort) {
+			t.Fatalf("expected ErrBufferTooShort, got %v", err)
+		}
+		var sk SingleKey
+		if err := UnmarshalSingleKey(header(), &sk); !errors.Is(err, litz.ErrBufferTooShort) {
+			t.Fatalf("expected ErrBufferTooShort, got %v", err)
+		}
+	})
+
 	t.Run("SingleKey", func(t *testing.T) {
 		var out SingleKey
-		if err := UnmarshalSingleKey(header(), &out); err != nil {
-			t.Fatalf("UnmarshalSingleKey failed: %v", err)
+		if err := UnmarshalSingleKeyLenient(header(), &out); err != nil {
+			t.Fatalf("UnmarshalSingleKeyLenient failed: %v", err)
 		}
 		if out.ID != 0 {
 			t.Fatalf("ID = %d, want 0", out.ID)
@@ -609,8 +629,8 @@ func TestGeneratedUnmarshalAcceptsEmptyMirror(t *testing.T) {
 
 	t.Run("UserProfile", func(t *testing.T) {
 		var out UserProfile
-		if err := UnmarshalUserProfile(header(), &out); err != nil {
-			t.Fatalf("UnmarshalUserProfile failed: %v", err)
+		if err := UnmarshalUserProfileLenient(header(), &out); err != nil {
+			t.Fatalf("UnmarshalUserProfileLenient failed: %v", err)
 		}
 		if out != (UserProfile{}) {
 			t.Fatalf("output = %+v, want zero value", out)
@@ -619,8 +639,8 @@ func TestGeneratedUnmarshalAcceptsEmptyMirror(t *testing.T) {
 
 	t.Run("NestedPayload", func(t *testing.T) {
 		var out NestedPayload
-		if err := UnmarshalNestedPayload(header(), &out); err != nil {
-			t.Fatalf("UnmarshalNestedPayload failed: %v", err)
+		if err := UnmarshalNestedPayloadLenient(header(), &out); err != nil {
+			t.Fatalf("UnmarshalNestedPayloadLenient failed: %v", err)
 		}
 		if out.Profile != nil || out.Metadata != nil || out.Tags != nil || out.Numbers != nil || out.Signature != nil {
 			t.Fatalf("output = %+v, want zero value", out)
@@ -629,8 +649,8 @@ func TestGeneratedUnmarshalAcceptsEmptyMirror(t *testing.T) {
 
 	t.Run("OuterMessage", func(t *testing.T) {
 		var out OuterMessage
-		if err := UnmarshalOuterMessage(header(), &out); err != nil {
-			t.Fatalf("UnmarshalOuterMessage failed: %v", err)
+		if err := UnmarshalOuterMessageLenient(header(), &out); err != nil {
+			t.Fatalf("UnmarshalOuterMessageLenient failed: %v", err)
 		}
 		if out.SeqNum != 0 || out.Body != nil {
 			t.Fatalf("output = %+v, want zero value", out)
@@ -639,8 +659,8 @@ func TestGeneratedUnmarshalAcceptsEmptyMirror(t *testing.T) {
 
 	t.Run("RecursiveNode", func(t *testing.T) {
 		var out RecursiveNode
-		if err := UnmarshalRecursiveNode(header(), &out); err != nil {
-			t.Fatalf("UnmarshalRecursiveNode failed: %v", err)
+		if err := UnmarshalRecursiveNodeLenient(header(), &out); err != nil {
+			t.Fatalf("UnmarshalRecursiveNodeLenient failed: %v", err)
 		}
 		if out.Val != 0 || out.Next != nil {
 			t.Fatalf("output = %+v, want zero value", out)
@@ -985,7 +1005,7 @@ func TestRecursionLimits_RecursiveNode(t *testing.T) {
 			t.Fatalf("MarshalRecursiveNode failed: %v", err)
 		}
 		var out RecursiveNode
-		err = unmarshalRecursiveNodeWithDepth(buf, &out, litz.DefaultMaxDepth+1)
+		err = unmarshalRecursiveNodeStrictWithDepth(buf, &out, litz.DefaultMaxDepth+1)
 		if err != litz.ErrMaxDepthExceeded {
 			t.Fatalf("expected ErrMaxDepthExceeded, got %v", err)
 		}
@@ -1030,6 +1050,7 @@ func FuzzUnmarshalNestedPayload(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var output NestedPayload
 		_ = UnmarshalNestedPayload(data, &output)
+		_ = UnmarshalNestedPayloadLenient(data, &output)
 	})
 }
 
@@ -1043,6 +1064,7 @@ func FuzzUnmarshalSingleKey(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var output SingleKey
 		_ = UnmarshalSingleKey(data, &output)
+		_ = UnmarshalSingleKeyLenient(data, &output)
 	})
 }
 
@@ -1063,6 +1085,7 @@ func FuzzUnmarshalOuterMessage(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var output OuterMessage
 		_ = UnmarshalOuterMessage(data, &output)
+		_ = UnmarshalOuterMessageLenient(data, &output)
 		_ = UnmarshalOuterMessageStrict(data, &output)
 	})
 }
@@ -1086,6 +1109,7 @@ func FuzzUnmarshalRecursiveNode(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var output RecursiveNode
 		_ = UnmarshalRecursiveNode(data, &output)
+		_ = UnmarshalRecursiveNodeLenient(data, &output)
 		_ = UnmarshalRecursiveNodeStrict(data, &output)
 	})
 }
@@ -1500,8 +1524,8 @@ func TestUnmarshalZeroesOutputStructAndPreventsStaleFields(t *testing.T) {
 		Active: true,
 	}
 
-	if err := UnmarshalUserProfile(buf24, &output); err != nil {
-		t.Fatalf("UnmarshalUserProfile failed: %v", err)
+	if err := UnmarshalUserProfileLenient(buf24, &output); err != nil {
+		t.Fatalf("UnmarshalUserProfileLenient failed: %v", err)
 	}
 	if output.Age != 42 {
 		t.Errorf("Expected Age=42, got %d", output.Age)
@@ -1523,8 +1547,8 @@ func TestUnmarshalZeroesOutputStructAndPreventsStaleFields(t *testing.T) {
 	*(*uint32)(unsafe.Pointer(&buf12[8])) = 7
 
 	output = UserProfile{Age: 100, Score: 50.5, Name: "STALE", Active: true}
-	if err := UnmarshalUserProfile(buf12, &output); err != nil {
-		t.Fatalf("UnmarshalUserProfile(buf12) failed: %v", err)
+	if err := UnmarshalUserProfileLenient(buf12, &output); err != nil {
+		t.Fatalf("UnmarshalUserProfileLenient(buf12) failed: %v", err)
 	}
 	if output.Age != 7 || output.Score != 0 || output.Name != "" || output.Active != false {
 		t.Errorf("Expected only Age=7 and all others reset to zero, got %+v", output)
@@ -1533,8 +1557,8 @@ func TestUnmarshalZeroesOutputStructAndPreventsStaleFields(t *testing.T) {
 	// 3. Header-only payload (8 bytes) must reset everything to zero
 	buf8 := litz.EnsureAligned([]byte{'L', 'T', 'Z', '0', 1, 0, 0, 0})
 	output = UserProfile{Age: 100, Score: 50.5, Name: "STALE", Active: true}
-	if err := UnmarshalUserProfile(buf8, &output); err != nil {
-		t.Fatalf("UnmarshalUserProfile(buf8) failed: %v", err)
+	if err := UnmarshalUserProfileLenient(buf8, &output); err != nil {
+		t.Fatalf("UnmarshalUserProfileLenient(buf8) failed: %v", err)
 	}
 	if output != (UserProfile{}) {
 		t.Errorf("Expected entire struct to be zeroed on header-only payload, got %+v", output)
@@ -1593,6 +1617,7 @@ func TestTableDrivenPayloadTruncation(t *testing.T) {
 		name          string
 		marshalFull   func() ([]byte, error)
 		unmarshal     func([]byte) error
+		unmarshalLenient func([]byte) error
 		unmarshStrict func([]byte) error
 	}{
 		{
@@ -1603,6 +1628,10 @@ func TestTableDrivenPayloadTruncation(t *testing.T) {
 			unmarshal: func(b []byte) error {
 				var u UserProfile
 				return UnmarshalUserProfile(b, &u)
+			},
+			unmarshalLenient: func(b []byte) error {
+				var u UserProfile
+				return UnmarshalUserProfileLenient(b, &u)
 			},
 			unmarshStrict: func(b []byte) error {
 				var u UserProfile
@@ -1617,6 +1646,10 @@ func TestTableDrivenPayloadTruncation(t *testing.T) {
 			unmarshal: func(b []byte) error {
 				var u SingleKey
 				return UnmarshalSingleKey(b, &u)
+			},
+			unmarshalLenient: func(b []byte) error {
+				var u SingleKey
+				return UnmarshalSingleKeyLenient(b, &u)
 			},
 			unmarshStrict: func(b []byte) error {
 				var u SingleKey
@@ -1637,6 +1670,10 @@ func TestTableDrivenPayloadTruncation(t *testing.T) {
 				var u NestedPayload
 				return UnmarshalNestedPayload(b, &u)
 			},
+			unmarshalLenient: func(b []byte) error {
+				var u NestedPayload
+				return UnmarshalNestedPayloadLenient(b, &u)
+			},
 			unmarshStrict: func(b []byte) error {
 				var u NestedPayload
 				return UnmarshalNestedPayloadStrict(b, &u)
@@ -1655,8 +1692,13 @@ func TestTableDrivenPayloadTruncation(t *testing.T) {
 			for i := 0; i < len(fullBuf); i++ {
 				sub := fullBuf[:i]
 
-				// Unmarshal (evolutionary) must never panic
-				errEvolution := tc.unmarshal(sub)
+				// Default (strict) unmarshal must always reject truncated payloads
+				if err := tc.unmarshal(sub); err == nil {
+					t.Fatalf("truncation at %d: default Unmarshal expected error on truncated buffer, got nil", i)
+				}
+
+				// Lenient unmarshal must never panic; below header size it must report ErrBufferTooShort
+				errEvolution := tc.unmarshalLenient(sub)
 				if i < 8 && errEvolution != litz.ErrBufferTooShort {
 					t.Fatalf("truncation at %d: expected ErrBufferTooShort, got %v", i, errEvolution)
 				}

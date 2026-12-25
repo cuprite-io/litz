@@ -667,16 +667,26 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		buf.WriteString("\treturn buf, nil\n")
 		buf.WriteString("}\n\n")
 
-		// 3. Generate Unmarshal Method
-		fmt.Fprintf(&buf, "// Unmarshal%s deserializes the buffer using SBC-IPR.\n", s.Name)
+		// 3. Generate Unmarshal Method (strict by default; lenient variant below)
+		fmt.Fprintf(&buf, "// Unmarshal%s deserializes the buffer using SBC-IPR in strict mode.\n", s.Name)
+		buf.WriteString("// It requires the full schema to be present and rejects truncated payloads.\n")
 		buf.WriteString("// WARNING: Unmarshaled strings and slices point directly into buf.\n")
 		buf.WriteString("// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.\n")
 		fmt.Fprintf(&buf, "func Unmarshal%s(buf []byte, u *%s) error {\n", s.Name, s.Name)
 		fmt.Fprintf(&buf, "\tif u == nil {\n\t\treturn %sErrNilDestination\n\t}\n", prefix)
-		fmt.Fprintf(&buf, "\treturn unmarshal%sWithDepth(buf, u, 0)\n", s.Name)
+		fmt.Fprintf(&buf, "\treturn unmarshal%sStrictWithDepth(buf, u, 0)\n", s.Name)
 		buf.WriteString("}\n\n")
 
-		fmt.Fprintf(&buf, "func unmarshal%sWithDepth(buf []byte, u *%s, depth int) error {\n", s.Name, s.Name)
+		fmt.Fprintf(&buf, "// Unmarshal%sLenient deserializes the buffer using SBC-IPR in lenient mode.\n", s.Name)
+		buf.WriteString("// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.\n")
+		buf.WriteString("// WARNING: Unmarshaled strings and slices point directly into buf.\n")
+		buf.WriteString("// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.\n")
+		fmt.Fprintf(&buf, "func Unmarshal%sLenient(buf []byte, u *%s) error {\n", s.Name, s.Name)
+		fmt.Fprintf(&buf, "\tif u == nil {\n\t\treturn %sErrNilDestination\n\t}\n", prefix)
+		fmt.Fprintf(&buf, "\treturn unmarshal%sLenientWithDepth(buf, u, 0)\n", s.Name)
+		buf.WriteString("}\n\n")
+
+		fmt.Fprintf(&buf, "func unmarshal%sLenientWithDepth(buf []byte, u *%s, depth int) error {\n", s.Name, s.Name)
 		fmt.Fprintf(&buf, "\tif u == nil {\n\t\treturn %sErrNilDestination\n\t}\n", prefix)
 		fmt.Fprintf(&buf, "\tif depth > %sDefaultMaxDepth {\n", prefix)
 		fmt.Fprintf(&buf, "\t\treturn %sErrMaxDepthExceeded\n", prefix)
@@ -838,7 +848,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				fmt.Fprintf(&buf, "\t\t\tif u.%s == nil {\n", f.Name)
 				fmt.Fprintf(&buf, "\t\t\t\tu.%s = new(%s)\n", f.Name, f.BaseType)
 				buf.WriteString("\t\t\t}\n")
-				fmt.Fprintf(&buf, "\t\t\terr := unmarshal%sWithDepth(buf[mirror.%s:], u.%s, depth+1)\n", f.BaseType, f.Name, f.Name)
+				fmt.Fprintf(&buf, "\t\t\terr := unmarshal%sLenientWithDepth(buf[mirror.%s:], u.%s, depth+1)\n", f.BaseType, f.Name, f.Name)
 				buf.WriteString("\t\t\tif err != nil { return err }\n")
 				buf.WriteString("\t\t} else {\n")
 				fmt.Fprintf(&buf, "\t\t\tu.%s = nil\n", f.Name)
@@ -852,7 +862,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 
 		// 4. Generate UnmarshalStrict Method
 		fmt.Fprintf(&buf, "// Unmarshal%sStrict deserializes the buffer using SBC-IPR in strict mode.\n", s.Name)
-		buf.WriteString("// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.\n")
+		buf.WriteString("// It requires the full schema to be present and rejects truncated payloads.\n")
 		buf.WriteString("// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.\n")
 		fmt.Fprintf(&buf, "func Unmarshal%sStrict(buf []byte, u *%s) error {\n", s.Name, s.Name)
 		fmt.Fprintf(&buf, "\tif u == nil {\n\t\treturn %sErrNilDestination\n\t}\n", prefix)

@@ -66,17 +66,29 @@ func marshalSmallLitzPayloadWithDepth(u *SmallLitzPayload, buf []byte, depth int
 	return buf, nil
 }
 
-// UnmarshalSmallLitzPayload deserializes the buffer using SBC-IPR.
+// UnmarshalSmallLitzPayload deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalSmallLitzPayload(buf []byte, u *SmallLitzPayload) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalSmallLitzPayloadWithDepth(buf, u, 0)
+	return unmarshalSmallLitzPayloadStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalSmallLitzPayloadWithDepth(buf []byte, u *SmallLitzPayload, depth int) error {
+// UnmarshalSmallLitzPayloadLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalSmallLitzPayloadLenient(buf []byte, u *SmallLitzPayload) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalSmallLitzPayloadLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalSmallLitzPayloadLenientWithDepth(buf []byte, u *SmallLitzPayload, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -116,7 +128,7 @@ func unmarshalSmallLitzPayloadWithDepth(buf []byte, u *SmallLitzPayload, depth i
 }
 
 // UnmarshalSmallLitzPayloadStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalSmallLitzPayloadStrict(buf []byte, u *SmallLitzPayload) error {
 	if u == nil {
@@ -265,17 +277,29 @@ func marshalMediumLitzPayloadWithDepth(u *MediumLitzPayload, buf []byte, depth i
 	return buf, nil
 }
 
-// UnmarshalMediumLitzPayload deserializes the buffer using SBC-IPR.
+// UnmarshalMediumLitzPayload deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalMediumLitzPayload(buf []byte, u *MediumLitzPayload) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalMediumLitzPayloadWithDepth(buf, u, 0)
+	return unmarshalMediumLitzPayloadStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalMediumLitzPayloadWithDepth(buf []byte, u *MediumLitzPayload, depth int) error {
+// UnmarshalMediumLitzPayloadLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalMediumLitzPayloadLenient(buf []byte, u *MediumLitzPayload) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalMediumLitzPayloadLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalMediumLitzPayloadLenientWithDepth(buf []byte, u *MediumLitzPayload, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -337,7 +361,7 @@ func unmarshalMediumLitzPayloadWithDepth(buf []byte, u *MediumLitzPayload, depth
 }
 
 // UnmarshalMediumLitzPayloadStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalMediumLitzPayloadStrict(buf []byte, u *MediumLitzPayload) error {
 	if u == nil {
@@ -632,17 +656,29 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 	return buf, nil
 }
 
-// UnmarshalLargeLitzPayload deserializes the buffer using SBC-IPR.
+// UnmarshalLargeLitzPayload deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalLargeLitzPayload(buf []byte, u *LargeLitzPayload) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalLargeLitzPayloadWithDepth(buf, u, 0)
+	return unmarshalLargeLitzPayloadStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalLargeLitzPayloadWithDepth(buf []byte, u *LargeLitzPayload, depth int) error {
+// UnmarshalLargeLitzPayloadLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalLargeLitzPayloadLenient(buf []byte, u *LargeLitzPayload) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalLargeLitzPayloadLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalLargeLitzPayloadLenientWithDepth(buf []byte, u *LargeLitzPayload, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -767,7 +803,7 @@ func unmarshalLargeLitzPayloadWithDepth(buf []byte, u *LargeLitzPayload, depth i
 			if u.Child == nil {
 				u.Child = new(MediumLitzPayload)
 			}
-			err := unmarshalMediumLitzPayloadWithDepth(buf[mirror.Child:], u.Child, depth+1)
+			err := unmarshalMediumLitzPayloadLenientWithDepth(buf[mirror.Child:], u.Child, depth+1)
 			if err != nil {
 				return err
 			}
@@ -780,7 +816,7 @@ func unmarshalLargeLitzPayloadWithDepth(buf []byte, u *LargeLitzPayload, depth i
 }
 
 // UnmarshalLargeLitzPayloadStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalLargeLitzPayloadStrict(buf []byte, u *LargeLitzPayload) error {
 	if u == nil {

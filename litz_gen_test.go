@@ -66,17 +66,29 @@ func marshalSingleKeyWithDepth(u *SingleKey, buf []byte, depth int) ([]byte, err
 	return buf, nil
 }
 
-// UnmarshalSingleKey deserializes the buffer using SBC-IPR.
+// UnmarshalSingleKey deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalSingleKey(buf []byte, u *SingleKey) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalSingleKeyWithDepth(buf, u, 0)
+	return unmarshalSingleKeyStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalSingleKeyWithDepth(buf []byte, u *SingleKey, depth int) error {
+// UnmarshalSingleKeyLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalSingleKeyLenient(buf []byte, u *SingleKey) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalSingleKeyLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalSingleKeyLenientWithDepth(buf []byte, u *SingleKey, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -116,7 +128,7 @@ func unmarshalSingleKeyWithDepth(buf []byte, u *SingleKey, depth int) error {
 }
 
 // UnmarshalSingleKeyStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalSingleKeyStrict(buf []byte, u *SingleKey) error {
 	if u == nil {
@@ -265,17 +277,29 @@ func marshalUserProfileWithDepth(u *UserProfile, buf []byte, depth int) ([]byte,
 	return buf, nil
 }
 
-// UnmarshalUserProfile deserializes the buffer using SBC-IPR.
+// UnmarshalUserProfile deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalUserProfile(buf []byte, u *UserProfile) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalUserProfileWithDepth(buf, u, 0)
+	return unmarshalUserProfileStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalUserProfileWithDepth(buf []byte, u *UserProfile, depth int) error {
+// UnmarshalUserProfileLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalUserProfileLenient(buf []byte, u *UserProfile) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalUserProfileLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalUserProfileLenientWithDepth(buf []byte, u *UserProfile, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -337,7 +361,7 @@ func unmarshalUserProfileWithDepth(buf []byte, u *UserProfile, depth int) error 
 }
 
 // UnmarshalUserProfileStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalUserProfileStrict(buf []byte, u *UserProfile) error {
 	if u == nil {
@@ -675,17 +699,29 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 	return buf, nil
 }
 
-// UnmarshalNestedPayload deserializes the buffer using SBC-IPR.
+// UnmarshalNestedPayload deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalNestedPayload(buf []byte, u *NestedPayload) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalNestedPayloadWithDepth(buf, u, 0)
+	return unmarshalNestedPayloadStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalNestedPayloadWithDepth(buf []byte, u *NestedPayload, depth int) error {
+// UnmarshalNestedPayloadLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalNestedPayloadLenient(buf []byte, u *NestedPayload) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalNestedPayloadLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalNestedPayloadLenientWithDepth(buf []byte, u *NestedPayload, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -772,7 +808,7 @@ func unmarshalNestedPayloadWithDepth(buf []byte, u *NestedPayload, depth int) er
 			if u.Profile == nil {
 				u.Profile = new(UserProfile)
 			}
-			err := unmarshalUserProfileWithDepth(buf[mirror.Profile:], u.Profile, depth+1)
+			err := unmarshalUserProfileLenientWithDepth(buf[mirror.Profile:], u.Profile, depth+1)
 			if err != nil {
 				return err
 			}
@@ -835,7 +871,7 @@ func unmarshalNestedPayloadWithDepth(buf []byte, u *NestedPayload, depth int) er
 }
 
 // UnmarshalNestedPayloadStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalNestedPayloadStrict(buf []byte, u *NestedPayload) error {
 	if u == nil {
@@ -1091,17 +1127,29 @@ func marshalOuterMessageWithDepth(u *OuterMessage, buf []byte, depth int) ([]byt
 	return buf, nil
 }
 
-// UnmarshalOuterMessage deserializes the buffer using SBC-IPR.
+// UnmarshalOuterMessage deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalOuterMessage(buf []byte, u *OuterMessage) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalOuterMessageWithDepth(buf, u, 0)
+	return unmarshalOuterMessageStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalOuterMessageWithDepth(buf []byte, u *OuterMessage, depth int) error {
+// UnmarshalOuterMessageLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalOuterMessageLenient(buf []byte, u *OuterMessage) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalOuterMessageLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalOuterMessageLenientWithDepth(buf []byte, u *OuterMessage, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -1154,7 +1202,7 @@ func unmarshalOuterMessageWithDepth(buf []byte, u *OuterMessage, depth int) erro
 			if u.Body == nil {
 				u.Body = new(NestedPayload)
 			}
-			err := unmarshalNestedPayloadWithDepth(buf[mirror.Body:], u.Body, depth+1)
+			err := unmarshalNestedPayloadLenientWithDepth(buf[mirror.Body:], u.Body, depth+1)
 			if err != nil {
 				return err
 			}
@@ -1167,7 +1215,7 @@ func unmarshalOuterMessageWithDepth(buf []byte, u *OuterMessage, depth int) erro
 }
 
 // UnmarshalOuterMessageStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalOuterMessageStrict(buf []byte, u *OuterMessage) error {
 	if u == nil {
@@ -1337,17 +1385,29 @@ func marshalRecursiveNodeWithDepth(u *RecursiveNode, buf []byte, depth int) ([]b
 	return buf, nil
 }
 
-// UnmarshalRecursiveNode deserializes the buffer using SBC-IPR.
+// UnmarshalRecursiveNode deserializes the buffer using SBC-IPR in strict mode.
+// It requires the full schema to be present and rejects truncated payloads.
 // WARNING: Unmarshaled strings and slices point directly into buf.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalRecursiveNode(buf []byte, u *RecursiveNode) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
-	return unmarshalRecursiveNodeWithDepth(buf, u, 0)
+	return unmarshalRecursiveNodeStrictWithDepth(buf, u, 0)
 }
 
-func unmarshalRecursiveNodeWithDepth(buf []byte, u *RecursiveNode, depth int) error {
+// UnmarshalRecursiveNodeLenient deserializes the buffer using SBC-IPR in lenient mode.
+// Fields missing from a shorter payload (e.g. written by an older schema) are left at their zero values.
+// WARNING: Unmarshaled strings and slices point directly into buf.
+// The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
+func UnmarshalRecursiveNodeLenient(buf []byte, u *RecursiveNode) error {
+	if u == nil {
+		return litz.ErrNilDestination
+	}
+	return unmarshalRecursiveNodeLenientWithDepth(buf, u, 0)
+}
+
+func unmarshalRecursiveNodeLenientWithDepth(buf []byte, u *RecursiveNode, depth int) error {
 	if u == nil {
 		return litz.ErrNilDestination
 	}
@@ -1400,7 +1460,7 @@ func unmarshalRecursiveNodeWithDepth(buf []byte, u *RecursiveNode, depth int) er
 			if u.Next == nil {
 				u.Next = new(RecursiveNode)
 			}
-			err := unmarshalRecursiveNodeWithDepth(buf[mirror.Next:], u.Next, depth+1)
+			err := unmarshalRecursiveNodeLenientWithDepth(buf[mirror.Next:], u.Next, depth+1)
 			if err != nil {
 				return err
 			}
@@ -1413,7 +1473,7 @@ func unmarshalRecursiveNodeWithDepth(buf []byte, u *RecursiveNode, depth int) er
 }
 
 // UnmarshalRecursiveNodeStrict deserializes the buffer using SBC-IPR in strict mode.
-// Unlike Unmarshal, it requires the full schema to be present and rejects truncated payloads.
+// It requires the full schema to be present and rejects truncated payloads.
 // The input buf MUST outlive the returned structure u to prevent use-after-free corruption.
 func UnmarshalRecursiveNodeStrict(buf []byte, u *RecursiveNode) error {
 	if u == nil {

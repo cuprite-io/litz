@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.7.0"
+const Version = "v0.7.1"
 
 // HIBI Type Constants
 const (

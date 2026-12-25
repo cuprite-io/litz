@@ -1612,6 +1612,38 @@ func TestMarshalRejectsNilSource(t *testing.T) {
 	}
 }
 
+func TestMarshalIgnoresSliceCapacity(t *testing.T) {
+	mk := func(numCap, sigCap, tagCap int) *NestedPayload {
+		nums := make([]int, 2, numCap)
+		nums[0], nums[1] = 7, 8
+		sig := make([]byte, 3, sigCap)
+		copy(sig, "sig")
+		tags := make([]string, 1, tagCap)
+		tags[0] = "tag"
+		return &NestedPayload{Numbers: nums, Signature: sig, Tags: tags}
+	}
+
+	bufSmall, err := MarshalNestedPayload(mk(2, 3, 1), nil)
+	if err != nil {
+		t.Fatalf("marshal small-cap: %v", err)
+	}
+	bufLarge, err := MarshalNestedPayload(mk(128, 256, 64), nil)
+	if err != nil {
+		t.Fatalf("marshal large-cap: %v", err)
+	}
+	if !bytes.Equal(bufSmall, bufLarge) {
+		t.Fatalf("wire bytes must not depend on slice capacity\nsmall-cap: %x\nlarge-cap: %x", bufSmall, bufLarge)
+	}
+
+	var out NestedPayload
+	if err := UnmarshalNestedPayload(bufLarge, &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(out.Numbers) != 2 || out.Numbers[0] != 7 || out.Numbers[1] != 8 || string(out.Signature) != "sig" || len(out.Tags) != 1 || out.Tags[0] != "tag" {
+		t.Fatalf("round-trip mismatch: %+v", out)
+	}
+}
+
 func TestTableDrivenPayloadTruncation(t *testing.T) {
 	testCases := []struct {
 		name          string

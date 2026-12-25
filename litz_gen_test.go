@@ -637,7 +637,6 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 		currentOffset = padOffset
 		mirror.Tags.offset = currentOffset
 		mirror.Tags.length = TagsLen
-		mirror.Tags.capacity = TagsLen
 		// First reserve space for slice of string headers (16B each)
 		strArrayOffset := currentOffset
 		currentOffset += uintptr(TagsLen * 16)
@@ -654,7 +653,6 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 	} else {
 		mirror.Tags.offset = 0
 		mirror.Tags.length = 0
-		mirror.Tags.capacity = 0
 	}
 
 	if NumbersLen > 0 {
@@ -665,7 +663,6 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 		currentOffset = padOffset
 		mirror.Numbers.offset = currentOffset
 		mirror.Numbers.length = NumbersLen
-		mirror.Numbers.capacity = cap(u.Numbers)
 		varSize := NumbersLen * int(unsafe.Sizeof(NumbersDummy))
 		sliceBytes := unsafe.Slice((*byte)(unsafe.Pointer(&u.Numbers[0])), varSize)
 		copy(buf[currentOffset:], sliceBytes)
@@ -673,7 +670,6 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 	} else {
 		mirror.Numbers.offset = 0
 		mirror.Numbers.length = 0
-		mirror.Numbers.capacity = 0
 	}
 
 	if SignatureLen > 0 {
@@ -684,13 +680,11 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 		currentOffset = padOffset
 		mirror.Signature.offset = currentOffset
 		mirror.Signature.length = SignatureLen
-		mirror.Signature.capacity = cap(u.Signature)
 		copy(buf[currentOffset:], u.Signature)
 		currentOffset += uintptr(SignatureLen)
 	} else {
 		mirror.Signature.offset = 0
 		mirror.Signature.length = 0
-		mirror.Signature.capacity = 0
 	}
 
 	if currentOffset < uintptr(totalSize) {

@@ -384,6 +384,10 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 			case TypeAny:
 				fmt.Fprintf(&buf, "\t%s struct { offset uintptr; length uint32; valType uint32 }\n", f.Name)
 			case TypeBytes, TypeSlicePrimitive, TypeSliceString:
+				// Capacity slot retained so the mirror layout-matches a Go slice header;
+				// it is never written on the wire (zero-initialized) to keep encodings
+				// a function of the logical value only. Removal is deferred to the
+				// next wire-format version.
 				fmt.Fprintf(&buf, "\t%s struct { offset uintptr; length int; capacity int }\n", f.Name)
 			case TypeStructPtr:
 				fmt.Fprintf(&buf, "\t%s uintptr\n", f.Name)
@@ -560,13 +564,11 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t\tcurrentOffset = padOffset\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = currentOffset\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = %sLen\n", f.Name, f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = cap(u.%s)\n", f.Name, f.Name)
 				fmt.Fprintf(&buf, "\t\tcopy(buf[currentOffset:], u.%s)\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tcurrentOffset += uintptr(%sLen)\n", f.Name)
 				buf.WriteString("\t} else {\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = 0\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = 0\n", f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = 0\n", f.Name)
 				buf.WriteString("\t}\n\n")
 			case TypeSlicePrimitive:
 				fmt.Fprintf(&buf, "\tif %sLen > 0 {\n", f.Name)
@@ -577,7 +579,6 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t\tcurrentOffset = padOffset\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = currentOffset\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = %sLen\n", f.Name, f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = cap(u.%s)\n", f.Name, f.Name)
 				fmt.Fprintf(&buf, "\t\tvarSize := %sLen * int(unsafe.Sizeof(%sDummy))\n", f.Name, f.Name)
 				fmt.Fprintf(&buf, "\t\tsliceBytes := unsafe.Slice((*byte)(unsafe.Pointer(&u.%s[0])), varSize)\n", f.Name)
 				buf.WriteString("\t\tcopy(buf[currentOffset:], sliceBytes)\n")
@@ -585,7 +586,6 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t} else {\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = 0\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = 0\n", f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = 0\n", f.Name)
 				buf.WriteString("\t}\n\n")
 			case TypeSliceString:
 				fmt.Fprintf(&buf, "\tif %sLen > 0 {\n", f.Name)
@@ -596,7 +596,6 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t\tcurrentOffset = padOffset\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = currentOffset\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = %sLen\n", f.Name, f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = %sLen\n", f.Name, f.Name)
 				buf.WriteString("\t\t// First reserve space for slice of string headers (16B each)\n")
 				buf.WriteString("\t\tstrArrayOffset := currentOffset\n")
 				fmt.Fprintf(&buf, "\t\tcurrentOffset += uintptr(%sLen * 16)\n", f.Name)
@@ -613,7 +612,6 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t} else {\n")
 				fmt.Fprintf(&buf, "\t\tmirror.%s.offset = 0\n", f.Name)
 				fmt.Fprintf(&buf, "\t\tmirror.%s.length = 0\n", f.Name)
-				fmt.Fprintf(&buf, "\t\tmirror.%s.capacity = 0\n", f.Name)
 				buf.WriteString("\t}\n\n")
 			case TypeAny:
 				fmt.Fprintf(&buf, "\tif %sType != %sTypeNull {\n", f.Name, prefix)

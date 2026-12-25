@@ -598,7 +598,6 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 		currentOffset = padOffset
 		mirror.Numbers.offset = currentOffset
 		mirror.Numbers.length = NumbersLen
-		mirror.Numbers.capacity = cap(u.Numbers)
 		varSize := NumbersLen * int(unsafe.Sizeof(NumbersDummy))
 		sliceBytes := unsafe.Slice((*byte)(unsafe.Pointer(&u.Numbers[0])), varSize)
 		copy(buf[currentOffset:], sliceBytes)
@@ -606,7 +605,6 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 	} else {
 		mirror.Numbers.offset = 0
 		mirror.Numbers.length = 0
-		mirror.Numbers.capacity = 0
 	}
 
 	if TagsLen > 0 {
@@ -617,7 +615,6 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 		currentOffset = padOffset
 		mirror.Tags.offset = currentOffset
 		mirror.Tags.length = TagsLen
-		mirror.Tags.capacity = TagsLen
 		// First reserve space for slice of string headers (16B each)
 		strArrayOffset := currentOffset
 		currentOffset += uintptr(TagsLen * 16)
@@ -634,7 +631,6 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 	} else {
 		mirror.Tags.offset = 0
 		mirror.Tags.length = 0
-		mirror.Tags.capacity = 0
 	}
 
 	if ChildLen > 0 {

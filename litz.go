@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.7.2"
+const Version = "v0.7.3"
 
 // HIBI Type Constants
 const (
@@ -55,8 +55,13 @@ const DefaultMaxDepth = 64
 // AlignedBuffer allocates an 8-byte aligned byte slice. Go's runtime allocator
 // aligns heap allocations to 8-byte boundaries automatically for sizes >= 8 bytes.
 // For size == 0, an empty non-nil slice is returned. If size < 0 or size exceeds
-// integer allocation limits (size > math.MaxInt - 7), nil is returned.
-func AlignedBuffer(size int) []byte {
+// integer or runtime allocation limits, nil is returned instead of panicking.
+func AlignedBuffer(size int) (buf []byte) {
+	defer func() {
+		if recover() != nil {
+			buf = nil
+		}
+	}()
 	if size < 0 || uint64(size) > uint64(math.MaxInt)-7 {
 		return nil
 	}
@@ -134,16 +139,33 @@ func NewPoolWithMaxCap(initialSize, maxCap int) *Pool {
 // SetZeroOnPut enables or disables zeroing out buffer memory upon Put.
 // This is an opt-in security setting for multi-tenant or sensitive pipelines.
 func (p *Pool) SetZeroOnPut(enable bool) {
+	if p == nil {
+		return
+	}
 	p.zeroOnPut = enable
 }
 
 // Get returns a pointer to an 8-byte aligned buffer with length minSize.
 // If minSize is negative or overflows integer allocation limits, Get returns nil.
 func (p *Pool) Get(minSize int) *[]byte {
+	if p == nil {
+		return nil
+	}
 	if minSize < 0 || uint64(minSize) > uint64(math.MaxInt)-7 {
 		return nil
 	}
-	bufPtr := p.pool.Get().(*[]byte)
+	pooled, ok := p.pool.Get().(*[]byte)
+	var bufPtr *[]byte
+	if ok && pooled != nil {
+		bufPtr = pooled
+	} else {
+		// Zero-value Pool (no New func) or unexpected pooled value: allocate fresh.
+		fresh := AlignedBuffer(p.initialSize)
+		if fresh == nil {
+			return nil
+		}
+		bufPtr = &fresh
+	}
 	if cap(*bufPtr) < minSize {
 		newSize := minSize
 		if minSize < 1024*1024 && minSize <= math.MaxInt/2 { // Up to 1MB, double size
@@ -167,7 +189,7 @@ func (p *Pool) Get(minSize int) *[]byte {
 //   - Unaligned buffers are safely discarded to ensure recycled buffers maintain strict 8-byte alignment.
 // If SetZeroOnPut is enabled, the buffer capacity is zeroed via clear() before recycling.
 func (p *Pool) Put(bufPtr *[]byte) {
-	if bufPtr == nil || cap(*bufPtr) < p.initialSize || cap(*bufPtr) > p.maxCap {
+	if p == nil || bufPtr == nil || cap(*bufPtr) < p.initialSize || cap(*bufPtr) > p.maxCap {
 		return
 	}
 	if cap(*bufPtr) > 0 && uintptr(unsafe.Pointer(unsafe.SliceData(*bufPtr)))%8 != 0 {
@@ -1346,6 +1368,9 @@ func SliceSwizzle[T any](buf []byte, offset uintptr, length int) []T {
 	}
 	var empty T
 	elementSize := int(unsafe.Sizeof(empty))
+	if elementSize == 0 {
+		return nil
+	}
 	align := unsafe.Alignof(empty)
 	if offset > uintptr(len(buf)) || length > (len(buf)-int(offset))/elementSize {
 		return nil
@@ -1414,7 +1439,11 @@ func (d Dynamic) interfaceValueWithDepth(depth int) any {
 // Returns an error if the underlying value is not a HIBI map.
 func (d *Dynamic) ToMap() (map[string]any, error) {
 	if d.IsNil() || d.valType != TypeMap {
-		return nil, fmt.Errorf("litz.Dynamic: value type %d is not a map", d.valType)
+		typ := uint8(TypeNull)
+		if d != nil {
+			typ = d.valType
+		}
+		return nil, fmt.Errorf("litz.Dynamic: value type %d is not a map", typ)
 	}
 	return d.Interface().(map[string]any), nil
 }
@@ -1423,7 +1452,11 @@ func (d *Dynamic) ToMap() (map[string]any, error) {
 // Returns an error if the underlying value is not a HIBI slice.
 func (d *Dynamic) ToSlice() ([]any, error) {
 	if d.IsNil() || d.valType != TypeSlice {
-		return nil, fmt.Errorf("litz.Dynamic: value type %d is not a slice", d.valType)
+		typ := uint8(TypeNull)
+		if d != nil {
+			typ = d.valType
+		}
+		return nil, fmt.Errorf("litz.Dynamic: value type %d is not a slice", typ)
 	}
 	return d.Interface().([]any), nil
 }

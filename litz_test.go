@@ -1674,6 +1674,66 @@ func TestPreservesNilVsEmptyCollections(t *testing.T) {
 	})
 }
 
+func TestPublicAPINoPanicsOnDegenerateInputs(t *testing.T) {
+	t.Run("DynamicToMapToSliceNilReceiver", func(t *testing.T) {
+		var d *litz.Dynamic
+		if _, err := d.ToMap(); err == nil {
+			t.Errorf("nil receiver ToMap: expected error, got nil")
+		}
+		if _, err := d.ToSlice(); err == nil {
+			t.Errorf("nil receiver ToSlice: expected error, got nil")
+		}
+		// Chained miss: Get returns nil *Dynamic; ToMap on it must error, not panic.
+		buf, typ, err := litz.MarshalAny(map[string]any{})
+		if err != nil {
+			t.Fatalf("marshal empty map: %v", err)
+		}
+		miss := litz.NewDynamic(buf, typ).Get("missing")
+		if miss != nil {
+			t.Fatalf("expected nil Dynamic on miss, got %v", miss)
+		}
+		if _, err := miss.ToMap(); err == nil {
+			t.Errorf("miss.ToMap: expected error, got nil")
+		}
+	})
+
+	t.Run("SliceSwizzleZeroSizeElement", func(t *testing.T) {
+		if got := litz.SliceSwizzle[struct{}]([]byte{1, 2, 3, 4, 5, 6, 7, 8}, 0, 2); got != nil {
+			t.Errorf("expected nil for zero-size element type, got %v", got)
+		}
+	})
+
+	t.Run("ZeroValueAndNilPool", func(t *testing.T) {
+		var p litz.Pool
+		b := p.Get(10)
+		if b == nil || len(*b) != 10 || cap(*b) < 10 {
+			t.Fatalf("zero-value Pool Get: %v", b)
+		}
+		if uintptr(unsafe.Pointer(&(*b)[0]))%8 != 0 {
+			t.Errorf("zero-value Pool buffer not 8-byte aligned")
+		}
+		p.Put(b)
+		b2 := p.Get(0)
+		if b2 == nil || len(*b2) != 0 {
+			t.Fatalf("zero-value Pool Get(0) after Put: %v", b2)
+		}
+
+		var np *litz.Pool
+		if np.Get(1) != nil {
+			t.Errorf("nil Pool Get: expected nil")
+		}
+		np.Put(b)              // must not panic
+		np.SetZeroOnPut(true)  // must not panic
+		p.SetZeroOnPut(false)  // must not panic
+	})
+
+	t.Run("AlignedBufferOversize", func(t *testing.T) {
+		if buf := litz.AlignedBuffer(math.MaxInt / 2); buf != nil {
+			t.Errorf("expected nil for oversize request, got len %d", len(buf))
+		}
+	})
+}
+
 func TestMarshalIgnoresSliceCapacity(t *testing.T) {
 	mk := func(numCap, sigCap, tagCap int) *NestedPayload {
 		nums := make([]int, 2, numCap)

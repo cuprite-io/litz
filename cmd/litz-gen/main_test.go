@@ -62,6 +62,9 @@ func TestGenerator_ParseAndGenerate(t *testing.T) {
 	if !strings.Contains(codeStr, "func UnmarshalUserProfileLenient(") {
 		t.Error("Generated code missing UnmarshalUserProfileLenient function")
 	}
+	if !strings.Contains(codeStr, "FormatVersion") || !strings.Contains(codeStr, "buf[5] !=") {
+		t.Error("Generated code missing format version / layout fingerprint validation")
+	}
 	if !strings.Contains(codeStr, "func MarshalSingleKey(") {
 		t.Error("Generated code missing MarshalSingleKey function")
 	}

@@ -47,12 +47,12 @@ func marshalSingleKeyWithDepth(u *SingleKey, buf []byte, depth int) ([]byte, err
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 106
+	buf[6] = 161
+	buf[7] = 210
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -101,7 +101,7 @@ func unmarshalSingleKeyLenientWithDepth(buf []byte, u *SingleKey, depth int) err
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	*u = SingleKey{}
@@ -151,7 +151,7 @@ func unmarshalSingleKeyStrictWithDepth(buf []byte, u *SingleKey, depth int) erro
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 106 || buf[6] != 161 || buf[7] != 210 {
 		return litz.ErrInvalidHeader
 	}
 	*u = SingleKey{}
@@ -236,12 +236,12 @@ func marshalUserProfileWithDepth(u *UserProfile, buf []byte, depth int) ([]byte,
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 243
+	buf[6] = 116
+	buf[7] = 133
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -312,7 +312,7 @@ func unmarshalUserProfileLenientWithDepth(buf []byte, u *UserProfile, depth int)
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	*u = UserProfile{}
@@ -384,7 +384,7 @@ func unmarshalUserProfileStrictWithDepth(buf []byte, u *UserProfile, depth int) 
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 243 || buf[6] != 116 || buf[7] != 133 {
 		return litz.ErrInvalidHeader
 	}
 	*u = UserProfile{}
@@ -576,12 +576,12 @@ func marshalNestedPayloadWithDepth(u *NestedPayload, buf []byte, depth int) ([]b
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 28
+	buf[6] = 75
+	buf[7] = 248
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -740,7 +740,7 @@ func unmarshalNestedPayloadLenientWithDepth(buf []byte, u *NestedPayload, depth 
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	prev_Profile := u.Profile
@@ -906,7 +906,7 @@ func unmarshalNestedPayloadStrictWithDepth(buf []byte, u *NestedPayload, depth i
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 28 || buf[6] != 75 || buf[7] != 248 {
 		return litz.ErrInvalidHeader
 	}
 	prev_Profile := u.Profile
@@ -1108,12 +1108,12 @@ func marshalOuterMessageWithDepth(u *OuterMessage, buf []byte, depth int) ([]byt
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 93
+	buf[6] = 35
+	buf[7] = 111
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -1180,7 +1180,7 @@ func unmarshalOuterMessageLenientWithDepth(buf []byte, u *OuterMessage, depth in
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	prev_Body := u.Body
@@ -1256,7 +1256,7 @@ func unmarshalOuterMessageStrictWithDepth(buf []byte, u *OuterMessage, depth int
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 93 || buf[6] != 35 || buf[7] != 111 {
 		return litz.ErrInvalidHeader
 	}
 	prev_Body := u.Body
@@ -1366,12 +1366,12 @@ func marshalRecursiveNodeWithDepth(u *RecursiveNode, buf []byte, depth int) ([]b
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 93
+	buf[6] = 35
+	buf[7] = 111
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -1438,7 +1438,7 @@ func unmarshalRecursiveNodeLenientWithDepth(buf []byte, u *RecursiveNode, depth 
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	prev_Next := u.Next
@@ -1514,7 +1514,7 @@ func unmarshalRecursiveNodeStrictWithDepth(buf []byte, u *RecursiveNode, depth i
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 93 || buf[6] != 35 || buf[7] != 111 {
 		return litz.ErrInvalidHeader
 	}
 	prev_Next := u.Next

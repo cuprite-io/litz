@@ -371,6 +371,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 
 	for _, s := range structs {
 		mirrorName := strings.ToLower(s.Name[0:1]) + s.Name[1:] + "LitzMirror"
+		fp := layoutFingerprint(s)
 
 		// 1. Generate the Mirror Struct
 		fmt.Fprintf(&buf, "// %s is the GC-safe layout mirror for %s\n", mirrorName, s.Name)
@@ -504,12 +505,12 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		buf.WriteString("\t}\n")
 		buf.WriteString("\tbuf = buf[:totalSize]\n\n")
 
-		buf.WriteString("\t// Write 8-byte format signature: 'LTZ0' + Version 1\n")
+		buf.WriteString("\t// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint\n")
 		buf.WriteString("\t*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}\n")
-		buf.WriteString("\tbuf[4] = 1\n")
-		buf.WriteString("\tbuf[5] = 0\n")
-		buf.WriteString("\tbuf[6] = 0\n")
-		buf.WriteString("\tbuf[7] = 0\n\n")
+		fmt.Fprintf(&buf, "\tbuf[4] = %sFormatVersion\n", prefix)
+		fmt.Fprintf(&buf, "\tbuf[5] = %d\n", fp&0xFF)
+		fmt.Fprintf(&buf, "\tbuf[6] = %d\n", (fp>>8)&0xFF)
+		fmt.Fprintf(&buf, "\tbuf[7] = %d\n\n", (fp>>16)&0xFF)
 
 		buf.WriteString("\t// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)\n")
 		buf.WriteString("\t// Zero the fixed size header to prevent padding data leaks\n")
@@ -695,7 +696,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		buf.WriteString("\tif uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {\n")
 		fmt.Fprintf(&buf, "\t\treturn %sErrUnalignedBuffer\n", prefix)
 		buf.WriteString("\t}\n")
-		fmt.Fprintf(&buf, "\tif *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {\n")
+		fmt.Fprintf(&buf, "\tif *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != %sFormatVersion) {\n", prefix)
 		fmt.Fprintf(&buf, "\t\treturn %sErrInvalidHeader\n", prefix)
 		buf.WriteString("\t}\n")
 		for _, f := range s.Fields {
@@ -885,7 +886,7 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		buf.WriteString("\tif uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {\n")
 		fmt.Fprintf(&buf, "\t\treturn %sErrUnalignedBuffer\n", prefix)
 		buf.WriteString("\t}\n")
-		fmt.Fprintf(&buf, "\tif *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {\n")
+		fmt.Fprintf(&buf, "\tif *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != %sFormatVersion || buf[5] != %d || buf[6] != %d || buf[7] != %d {\n", prefix, fp&0xFF, (fp>>8)&0xFF, (fp>>16)&0xFF)
 		fmt.Fprintf(&buf, "\t\treturn %sErrInvalidHeader\n", prefix)
 		buf.WriteString("\t}\n")
 		for _, f := range s.Fields {
@@ -1088,4 +1089,39 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 
 func getMirrorName(baseType string) string {
 	return strings.ToLower(baseType[0:1]) + baseType[1:] + "LitzMirror"
+}
+
+// layoutFingerprint returns the 24-bit FNV-1a hash of a struct's wire
+// layout tokens (field kind and primitive size, in declaration order).
+// Field names are excluded: renames do not change the wire layout, and
+// two structs with equal token sequences have identical mirror layouts
+// on all supported platforms. Nested struct layouts are fingerprinted
+// in their own payload headers.
+func layoutFingerprint(s StructInfo) uint32 {
+	var toks strings.Builder
+	for _, f := range s.Fields {
+		switch f.Kind {
+		case TypePrimitive:
+			fmt.Fprintf(&toks, "P%d;", f.Size)
+		case TypeString:
+			toks.WriteString("S;")
+		case TypeBytes:
+			toks.WriteString("B;")
+		case TypeSlicePrimitive:
+			fmt.Fprintf(&toks, "SP%d;", f.Size)
+		case TypeSliceString:
+			toks.WriteString("SS;")
+		case TypeAny:
+			toks.WriteString("A;")
+		case TypeStructPtr:
+			toks.WriteString("Ptr;")
+		}
+	}
+	var hash uint32 = 2166136261
+	str := toks.String()
+	for i := 0; i < len(str); i++ {
+		hash ^= uint32(str[i])
+		hash *= 16777619
+	}
+	return hash & 0xFFFFFF
 }

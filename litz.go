@@ -15,7 +15,13 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.7.3"
+const Version = "v0.8.0"
+
+// FormatVersion is the current SBC-IPR wire format version written into
+// payload headers (byte 4). Format v2 embeds a per-struct layout
+// fingerprint in header bytes 5-7, validated by strict unmarshalers.
+// Lenient unmarshalers additionally accept format v1 headers.
+const FormatVersion = 2
 
 // HIBI Type Constants
 const (
@@ -41,7 +47,6 @@ var (
 	ErrPointerOutOfBounds = errors.New("litz.Unmarshal: nested pointer out of bounds")
 	ErrSizeOverflow       = errors.New("litz.Marshal: size integer overflow")
 	ErrInvalidHeader      = errors.New("litz.Unmarshal: invalid format signature or version")
-	ErrChecksumMismatch   = errors.New("litz.Unmarshal: checksum validation mismatch")
 	ErrInvalidHIBIType    = errors.New("litz.Dynamic: invalid type for this operation")
 	ErrMaxDepthExceeded   = errors.New("litz: maximum recursion depth exceeded")
 	ErrNotDeepCopyable    = errors.New("litz: value cannot be deep-copied")

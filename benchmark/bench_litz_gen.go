@@ -47,12 +47,12 @@ func marshalSmallLitzPayloadWithDepth(u *SmallLitzPayload, buf []byte, depth int
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 106
+	buf[6] = 161
+	buf[7] = 210
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -101,7 +101,7 @@ func unmarshalSmallLitzPayloadLenientWithDepth(buf []byte, u *SmallLitzPayload, 
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	*u = SmallLitzPayload{}
@@ -151,7 +151,7 @@ func unmarshalSmallLitzPayloadStrictWithDepth(buf []byte, u *SmallLitzPayload, d
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 106 || buf[6] != 161 || buf[7] != 210 {
 		return litz.ErrInvalidHeader
 	}
 	*u = SmallLitzPayload{}
@@ -236,12 +236,12 @@ func marshalMediumLitzPayloadWithDepth(u *MediumLitzPayload, buf []byte, depth i
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
-	buf[7] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 13
+	buf[6] = 139
+	buf[7] = 132
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
 	// Zero the fixed size header to prevent padding data leaks
@@ -312,7 +312,7 @@ func unmarshalMediumLitzPayloadLenientWithDepth(buf []byte, u *MediumLitzPayload
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	*u = MediumLitzPayload{}
@@ -384,7 +384,7 @@ func unmarshalMediumLitzPayloadStrictWithDepth(buf []byte, u *MediumLitzPayload,
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 13 || buf[6] != 139 || buf[7] != 132 {
 		return litz.ErrInvalidHeader
 	}
 	*u = MediumLitzPayload{}
@@ -556,11 +556,11 @@ func marshalLargeLitzPayloadWithDepth(u *LargeLitzPayload, buf []byte, depth int
 	}
 	buf = buf[:totalSize]
 
-	// Write 8-byte format signature: 'LTZ0' + Version 1
+	// Write 8-byte format signature: 'LTZ0' + FormatVersion + layout fingerprint
 	*(*[4]byte)(unsafe.Pointer(&buf[0])) = [4]byte{'L', 'T', 'Z', '0'}
-	buf[4] = 1
-	buf[5] = 0
-	buf[6] = 0
+	buf[4] = litz.FormatVersion
+	buf[5] = 70
+	buf[6] = 110
 	buf[7] = 0
 
 	// Write directly to the buffer's mirror pointer (O1 Optimization: No stack allocation/double-copy!)
@@ -695,7 +695,7 @@ func unmarshalLargeLitzPayloadLenientWithDepth(buf []byte, u *LargeLitzPayload, 
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || (buf[4] != 1 && buf[4] != litz.FormatVersion) {
 		return litz.ErrInvalidHeader
 	}
 	prev_Child := u.Child
@@ -847,7 +847,7 @@ func unmarshalLargeLitzPayloadStrictWithDepth(buf []byte, u *LargeLitzPayload, d
 	if uintptr(unsafe.Pointer(&buf[0]))%8 != 0 {
 		return litz.ErrUnalignedBuffer
 	}
-	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != 1 {
+	if *(*[4]byte)(unsafe.Pointer(&buf[0])) != [4]byte{'L', 'T', 'Z', '0'} || buf[4] != litz.FormatVersion || buf[5] != 70 || buf[6] != 110 || buf[7] != 0 {
 		return litz.ErrInvalidHeader
 	}
 	prev_Child := u.Child

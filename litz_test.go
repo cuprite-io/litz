@@ -1980,6 +1980,27 @@ func TestCrossArchitectureCompilation(t *testing.T) {
 	}
 }
 
+func TestStrictRejectsLayoutFingerprintMismatch(t *testing.T) {
+	buf, err := MarshalUserProfile(&UserProfile{Age: 1, Name: "x"}, nil)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	corrupt := make([]byte, len(buf))
+	copy(corrupt, buf)
+	corrupt[5] ^= 0xFF // fingerprint byte
+
+	var out UserProfile
+	if err := UnmarshalUserProfile(corrupt, &out); !errors.Is(err, litz.ErrInvalidHeader) {
+		t.Errorf("default unmarshal: expected ErrInvalidHeader, got %v", err)
+	}
+	if err := UnmarshalUserProfileStrict(corrupt, &out); !errors.Is(err, litz.ErrInvalidHeader) {
+		t.Errorf("strict unmarshal: expected ErrInvalidHeader, got %v", err)
+	}
+	if err := UnmarshalUserProfileLenient(corrupt, &out); err != nil {
+		t.Errorf("lenient unmarshal: expected success ignoring fingerprint, got %v", err)
+	}
+}
+
 func TestGoldenPayloadWireFormat(t *testing.T) {
 	// Verify SingleKey wire format exactly
 	sk := &SingleKey{ID: 0x0102030405060708}
@@ -1989,7 +2010,7 @@ func TestGoldenPayloadWireFormat(t *testing.T) {
 	}
 
 	expectedSK := []byte{
-		'L', 'T', 'Z', '0', 1, 0, 0, 0, // Header
+		'L', 'T', 'Z', '0', litz.FormatVersion, 106, 161, 210, // Header + SingleKey layout fingerprint
 		0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, // ID (little-endian uint64)
 	}
 	if !bytes.Equal(skBuf, expectedSK) {
@@ -2009,7 +2030,7 @@ func TestGoldenPayloadWireFormat(t *testing.T) {
 	}
 
 	// Expected UserProfile wire layout on 64-bit LE:
-	// 0..8:   Header 'LTZ0\x01\x00\x00\x00'
+	// 0..8:   Header 'LTZ0' + FormatVersion + UserProfile layout fingerprint (243,116,133)
 	// 8..12:  Age uint32 = 0x44, 0x33, 0x22, 0x11
 	// 12..16: Struct alignment padding = 0, 0, 0, 0
 	// 16..24: Score float64 (1.5) = 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x3f
@@ -2020,7 +2041,7 @@ func TestGoldenPayloadWireFormat(t *testing.T) {
 	// 48..50: Name string bytes = 'H', 'i'
 	// 50..56: 8-byte variable padding = 0, 0, 0, 0, 0, 0
 	expectedUP := []byte{
-		'L', 'T', 'Z', '0', 1, 0, 0, 0,
+		'L', 'T', 'Z', '0', litz.FormatVersion, 243, 116, 133,
 		0x44, 0x33, 0x22, 0x11, 0, 0, 0, 0,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x3f,
 		48, 0, 0, 0, 0, 0, 0, 0,

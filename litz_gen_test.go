@@ -163,17 +163,21 @@ func unmarshalSingleKeyStrictWithDepth(buf []byte, u *SingleKey, depth int) erro
 }
 
 // Clone creates a deep-copy of SingleKey, allocating fresh memory for all string and slice fields.
-func (u *SingleKey) Clone() *SingleKey {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *SingleKey) Clone() (*SingleKey, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *SingleKey) cloneWithDepth(depth int) *SingleKey {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *SingleKey) cloneWithDepth(depth int) (*SingleKey, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(SingleKey)
 	res.ID = u.ID
-	return res
+	return res, nil
 }
 
 // userProfileLitzMirror is the GC-safe layout mirror for UserProfile
@@ -407,20 +411,24 @@ func unmarshalUserProfileStrictWithDepth(buf []byte, u *UserProfile, depth int) 
 }
 
 // Clone creates a deep-copy of UserProfile, allocating fresh memory for all string and slice fields.
-func (u *UserProfile) Clone() *UserProfile {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *UserProfile) Clone() (*UserProfile, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *UserProfile) cloneWithDepth(depth int) *UserProfile {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *UserProfile) cloneWithDepth(depth int) (*UserProfile, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(UserProfile)
 	res.Age = u.Age
 	res.Score = u.Score
 	res.Name = strings.Clone(u.Name)
 	res.Active = u.Active
-	return res
+	return res, nil
 }
 
 // nestedPayloadLitzMirror is the GC-safe layout mirror for NestedPayload
@@ -1019,19 +1027,31 @@ func unmarshalNestedPayloadStrictWithDepth(buf []byte, u *NestedPayload, depth i
 }
 
 // Clone creates a deep-copy of NestedPayload, allocating fresh memory for all string and slice fields.
-func (u *NestedPayload) Clone() *NestedPayload {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *NestedPayload) Clone() (*NestedPayload, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *NestedPayload) cloneWithDepth(depth int) *NestedPayload {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *NestedPayload) cloneWithDepth(depth int) (*NestedPayload, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(NestedPayload)
 	if u.Profile != nil {
-		res.Profile = u.Profile.cloneWithDepth(depth + 1)
+		clonedProfile, err := u.Profile.cloneWithDepth(depth + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Profile = clonedProfile
 	}
-	res.Metadata = litz.CloneAny(u.Metadata)
+	clonedMetadata, err := litz.Clone(u.Metadata)
+	if err != nil {
+		return nil, err
+	}
+	res.Metadata = clonedMetadata
 	if u.Tags != nil {
 		res.Tags = make([]string, len(u.Tags))
 		for i := 0; i < len(u.Tags); i++ {
@@ -1046,7 +1066,7 @@ func (u *NestedPayload) cloneWithDepth(depth int) *NestedPayload {
 		res.Signature = make([]byte, len(u.Signature))
 		copy(res.Signature, u.Signature)
 	}
-	return res
+	return res, nil
 }
 
 // outerMessageLitzMirror is the GC-safe layout mirror for OuterMessage
@@ -1291,20 +1311,28 @@ func unmarshalOuterMessageStrictWithDepth(buf []byte, u *OuterMessage, depth int
 }
 
 // Clone creates a deep-copy of OuterMessage, allocating fresh memory for all string and slice fields.
-func (u *OuterMessage) Clone() *OuterMessage {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *OuterMessage) Clone() (*OuterMessage, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *OuterMessage) cloneWithDepth(depth int) *OuterMessage {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *OuterMessage) cloneWithDepth(depth int) (*OuterMessage, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(OuterMessage)
 	res.SeqNum = u.SeqNum
 	if u.Body != nil {
-		res.Body = u.Body.cloneWithDepth(depth + 1)
+		clonedBody, err := u.Body.cloneWithDepth(depth + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Body = clonedBody
 	}
-	return res
+	return res, nil
 }
 
 // recursiveNodeLitzMirror is the GC-safe layout mirror for RecursiveNode
@@ -1549,18 +1577,26 @@ func unmarshalRecursiveNodeStrictWithDepth(buf []byte, u *RecursiveNode, depth i
 }
 
 // Clone creates a deep-copy of RecursiveNode, allocating fresh memory for all string and slice fields.
-func (u *RecursiveNode) Clone() *RecursiveNode {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *RecursiveNode) Clone() (*RecursiveNode, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *RecursiveNode) cloneWithDepth(depth int) *RecursiveNode {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *RecursiveNode) cloneWithDepth(depth int) (*RecursiveNode, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(RecursiveNode)
 	res.Val = u.Val
 	if u.Next != nil {
-		res.Next = u.Next.cloneWithDepth(depth + 1)
+		clonedNext, err := u.Next.cloneWithDepth(depth + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Next = clonedNext
 	}
-	return res
+	return res, nil
 }

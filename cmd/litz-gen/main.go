@@ -1035,13 +1035,15 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 		}
 		buf.WriteString("\n\treturn nil\n}\n\n")
 		fmt.Fprintf(&buf, "// Clone creates a deep-copy of %s, allocating fresh memory for all string and slice fields.\n", s.Name)
-		fmt.Fprintf(&buf, "func (u *%s) Clone() *%s {\n", s.Name, s.Name)
+		buf.WriteString("// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.\n")
+		fmt.Fprintf(&buf, "func (u *%s) Clone() (*%s, error) {\n", s.Name, s.Name)
 		buf.WriteString("\treturn u.cloneWithDepth(0)\n")
 		buf.WriteString("}\n\n")
 
-		fmt.Fprintf(&buf, "func (u *%s) cloneWithDepth(depth int) *%s {\n", s.Name, s.Name)
-		fmt.Fprintf(&buf, "\tif u == nil || depth > %sDefaultMaxDepth {\n", prefix)
-		buf.WriteString("\t\treturn nil\n")
+		fmt.Fprintf(&buf, "func (u *%s) cloneWithDepth(depth int) (*%s, error) {\n", s.Name, s.Name)
+		buf.WriteString("\tif u == nil {\n\t\treturn nil, nil\n\t}\n")
+		fmt.Fprintf(&buf, "\tif depth > %sDefaultMaxDepth {\n", prefix)
+		fmt.Fprintf(&buf, "\t\treturn nil, %sErrMaxDepthExceeded\n", prefix)
 		buf.WriteString("\t}\n")
 		fmt.Fprintf(&buf, "\tres := new(%s)\n", s.Name)
 		for _, f := range s.Fields {
@@ -1068,14 +1070,18 @@ func generateCode(pkgName string, structs []StructInfo) ([]byte, error) {
 				buf.WriteString("\t\t}\n")
 				buf.WriteString("\t}\n")
 			case TypeAny:
-				fmt.Fprintf(&buf, "\tres.%s = %sCloneAny(u.%s)\n", f.Name, prefix, f.Name)
+				fmt.Fprintf(&buf, "\tcloned%s, err := %sClone(u.%s)\n", f.Name, prefix, f.Name)
+				buf.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
+				fmt.Fprintf(&buf, "\tres.%s = cloned%s\n", f.Name, f.Name)
 			case TypeStructPtr:
 				fmt.Fprintf(&buf, "\tif u.%s != nil {\n", f.Name)
-				fmt.Fprintf(&buf, "\t\tres.%s = u.%s.cloneWithDepth(depth+1)\n", f.Name, f.Name)
+				fmt.Fprintf(&buf, "\t\tcloned%s, err := u.%s.cloneWithDepth(depth+1)\n", f.Name, f.Name)
+				buf.WriteString("\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n")
+				fmt.Fprintf(&buf, "\t\tres.%s = cloned%s\n", f.Name, f.Name)
 				buf.WriteString("\t}\n")
 			}
 		}
-		buf.WriteString("\treturn res\n}\n\n")
+		buf.WriteString("\treturn res, nil\n}\n\n")
 	}
 
 	// Format code using gofmt

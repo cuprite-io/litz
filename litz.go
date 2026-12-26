@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.8.1"
+const Version = "v0.9.0"
 
 // FormatVersion is the current SBC-IPR wire format version written into
 // payload headers (byte 4). Format v2 embeds a per-struct layout
@@ -588,6 +588,8 @@ func Clone(v any) (any, error) {
 
 // CloneAny performs a deep copy of common interface{} types to prevent use-after-free.
 // It returns a deep copy of v, or nil if cloning fails or an unsupported type is encountered.
+// Note that any failure is reported as nil, indistinguishable from cloning a nil value;
+// prefer Clone when that distinction matters.
 func CloneAny(v any) any {
 	cloned, _ := Clone(v)
 	return cloned

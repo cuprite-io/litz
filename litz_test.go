@@ -958,10 +958,13 @@ func TestRecursionLimits_RecursiveNode(t *testing.T) {
 	t.Run("CyclicClone", func(t *testing.T) {
 		n := &RecursiveNode{Val: 1}
 		n.Next = n // cycle!
-		// Clone should terminate cleanly without stack overflow
-		cloned := n.Clone()
-		if cloned == nil {
-			t.Fatalf("expected non-nil top-level cloned struct")
+		// Clone must terminate and report the cycle via depth limit, not silently truncate.
+		cloned, err := n.Clone()
+		if !errors.Is(err, litz.ErrMaxDepthExceeded) {
+			t.Fatalf("expected ErrMaxDepthExceeded, got %v", err)
+		}
+		if cloned != nil {
+			t.Fatalf("expected nil clone on error, got %+v", cloned)
 		}
 	})
 
@@ -1670,6 +1673,66 @@ func TestPreservesNilVsEmptyCollections(t *testing.T) {
 		}
 		if iface := litz.NewDynamic(buf, typ).Interface(); iface == nil {
 			t.Errorf("empty slice Interface() = nil, want non-nil empty []any")
+		}
+	})
+}
+
+func TestGeneratedCloneContract(t *testing.T) {
+	t.Run("NilReceiver", func(t *testing.T) {
+		var u *UserProfile
+		cloned, err := u.Clone()
+		if err != nil || cloned != nil {
+			t.Fatalf("nil receiver: got (%v, %v), want (nil, nil)", cloned, err)
+		}
+	})
+
+	t.Run("DeepIndependence", func(t *testing.T) {
+		orig := &NestedPayload{
+			Profile:   &UserProfile{Age: 30, Name: "Alice"},
+			Tags:      []string{"a", "b"},
+			Numbers:   []int{1, 2},
+			Signature: []byte("sig"),
+		}
+		cloned, err := orig.Clone()
+		if err != nil {
+			t.Fatalf("clone: %v", err)
+		}
+		if !reflect.DeepEqual(*orig, *cloned) {
+			t.Fatalf("clone mismatch:\norig: %+v\nclon: %+v", *orig, *cloned)
+		}
+		cloned.Profile.Name = "Mallory"
+		cloned.Tags[0] = "z"
+		cloned.Numbers[0] = 99
+		cloned.Signature[0] = 'X'
+		if orig.Profile.Name != "Alice" || orig.Tags[0] != "a" || orig.Numbers[0] != 1 || orig.Signature[0] != 's' {
+			t.Fatalf("clone is not independent: %+v", orig)
+		}
+	})
+
+	t.Run("UncloneableAnyField", func(t *testing.T) {
+		orig := &NestedPayload{Metadata: make(chan int)}
+		cloned, err := orig.Clone()
+		if !errors.Is(err, litz.ErrNotDeepCopyable) {
+			t.Fatalf("expected ErrNotDeepCopyable, got %v", err)
+		}
+		if cloned != nil {
+			t.Fatalf("expected nil clone on error, got %+v", cloned)
+		}
+	})
+
+	t.Run("DeepChainExceedsDepth", func(t *testing.T) {
+		root := &RecursiveNode{Val: 0}
+		curr := root
+		for i := 1; i <= litz.DefaultMaxDepth+5; i++ {
+			curr.Next = &RecursiveNode{Val: int64(i)}
+			curr = curr.Next
+		}
+		cloned, err := root.Clone()
+		if !errors.Is(err, litz.ErrMaxDepthExceeded) {
+			t.Fatalf("expected ErrMaxDepthExceeded, got %v", err)
+		}
+		if cloned != nil {
+			t.Fatalf("expected nil clone on error, got %+v", cloned)
 		}
 	})
 }

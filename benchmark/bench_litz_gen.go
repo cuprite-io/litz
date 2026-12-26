@@ -163,17 +163,21 @@ func unmarshalSmallLitzPayloadStrictWithDepth(buf []byte, u *SmallLitzPayload, d
 }
 
 // Clone creates a deep-copy of SmallLitzPayload, allocating fresh memory for all string and slice fields.
-func (u *SmallLitzPayload) Clone() *SmallLitzPayload {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *SmallLitzPayload) Clone() (*SmallLitzPayload, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *SmallLitzPayload) cloneWithDepth(depth int) *SmallLitzPayload {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *SmallLitzPayload) cloneWithDepth(depth int) (*SmallLitzPayload, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(SmallLitzPayload)
 	res.ID = u.ID
-	return res
+	return res, nil
 }
 
 // mediumLitzPayloadLitzMirror is the GC-safe layout mirror for MediumLitzPayload
@@ -407,20 +411,24 @@ func unmarshalMediumLitzPayloadStrictWithDepth(buf []byte, u *MediumLitzPayload,
 }
 
 // Clone creates a deep-copy of MediumLitzPayload, allocating fresh memory for all string and slice fields.
-func (u *MediumLitzPayload) Clone() *MediumLitzPayload {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *MediumLitzPayload) Clone() (*MediumLitzPayload, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *MediumLitzPayload) cloneWithDepth(depth int) *MediumLitzPayload {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *MediumLitzPayload) cloneWithDepth(depth int) (*MediumLitzPayload, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(MediumLitzPayload)
 	res.ID = u.ID
 	res.Email = strings.Clone(u.Email)
 	res.Active = u.Active
 	res.Clicks = u.Clicks
-	return res
+	return res, nil
 }
 
 // largeLitzPayloadLitzMirror is the GC-safe layout mirror for LargeLitzPayload
@@ -942,13 +950,17 @@ func unmarshalLargeLitzPayloadStrictWithDepth(buf []byte, u *LargeLitzPayload, d
 }
 
 // Clone creates a deep-copy of LargeLitzPayload, allocating fresh memory for all string and slice fields.
-func (u *LargeLitzPayload) Clone() *LargeLitzPayload {
+// It returns ErrMaxDepthExceeded for cyclic or excessively deep graphs and propagates failures from any-typed fields.
+func (u *LargeLitzPayload) Clone() (*LargeLitzPayload, error) {
 	return u.cloneWithDepth(0)
 }
 
-func (u *LargeLitzPayload) cloneWithDepth(depth int) *LargeLitzPayload {
-	if u == nil || depth > litz.DefaultMaxDepth {
-		return nil
+func (u *LargeLitzPayload) cloneWithDepth(depth int) (*LargeLitzPayload, error) {
+	if u == nil {
+		return nil, nil
+	}
+	if depth > litz.DefaultMaxDepth {
+		return nil, litz.ErrMaxDepthExceeded
 	}
 	res := new(LargeLitzPayload)
 	res.ID = u.ID
@@ -965,7 +977,11 @@ func (u *LargeLitzPayload) cloneWithDepth(depth int) *LargeLitzPayload {
 		}
 	}
 	if u.Child != nil {
-		res.Child = u.Child.cloneWithDepth(depth + 1)
+		clonedChild, err := u.Child.cloneWithDepth(depth + 1)
+		if err != nil {
+			return nil, err
+		}
+		res.Child = clonedChild
 	}
-	return res
+	return res, nil
 }

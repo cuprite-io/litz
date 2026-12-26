@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.8.0"
+const Version = "v0.8.1"
 
 // FormatVersion is the current SBC-IPR wire format version written into
 // payload headers (byte 4). Format v2 embeds a per-struct layout
@@ -1043,6 +1043,7 @@ type hibiKeyValue struct {
 // Returns the serialized bytes, type identifier, and error.
 // A nil value, nil map, nil slice, or nil []byte marshals as TypeNull,
 // preserving the distinction from empty-but-non-nil collections.
+// On error, the returned bytes are nil and the type is TypeNull.
 func MarshalAny(v any) ([]byte, uint8, error) {
 	return marshalAnyWithDepth(v, 0)
 }
@@ -1150,7 +1151,10 @@ func marshalAnyWithDepth(v any, depth int) ([]byte, uint8, error) {
 			return nil, TypeNull, nil
 		}
 		b, err := marshalMap(val, depth)
-		return b, TypeMap, err
+		if err != nil {
+			return nil, TypeNull, err
+		}
+		return b, TypeMap, nil
 	default:
 		// Reflection fallback for other types (e.g. slices, structs)
 		rv := reflect.ValueOf(v)
@@ -1166,14 +1170,20 @@ func marshalAnyWithDepth(v any, depth int) ([]byte, uint8, error) {
 				m[key.String()] = rv.MapIndex(key).Interface()
 			}
 			b, err := marshalMap(m, depth)
-			return b, TypeMap, err
+			if err != nil {
+				return nil, TypeNull, err
+			}
+			return b, TypeMap, nil
 		}
 		if rv.Kind() == reflect.Slice {
 			if rv.IsNil() {
 				return nil, TypeNull, nil
 			}
 			b, err := marshalSlice(rv, depth)
-			return b, TypeSlice, err
+			if err != nil {
+				return nil, TypeNull, err
+			}
+			return b, TypeSlice, nil
 		}
 		return nil, TypeNull, fmt.Errorf("litz.MarshalAny: unsupported type %T", v)
 	}

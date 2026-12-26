@@ -1674,6 +1674,37 @@ func TestPreservesNilVsEmptyCollections(t *testing.T) {
 	})
 }
 
+func TestMarshalAnyErrorReturnsNullType(t *testing.T) {
+	type namedMap map[string]any
+	cyclic := map[string]any{}
+	cyclic["self"] = cyclic
+
+	tests := []struct {
+		name string
+		v    any
+	}{
+		{"HeterogeneousSlice", []any{nil, int64(1)}},
+		{"HeterogeneousSliceInMap", map[string]any{"k": []any{int64(1), "s"}}},
+		{"OverLongKeyDirectMap", map[string]any{string(make([]byte, 300)): int64(1)}},
+		{"OverLongKeyNamedMap", namedMap{string(make([]byte, 300)): int64(1)}},
+		{"CyclicMapDepth", cyclic},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf, typ, err := litz.MarshalAny(tc.v)
+			if err == nil {
+				t.Fatalf("expected error, got success (type=%d len=%d)", typ, len(buf))
+			}
+			if typ != litz.TypeNull {
+				t.Errorf("on error: expected TypeNull, got type %d", typ)
+			}
+			if buf != nil {
+				t.Errorf("on error: expected nil buffer, got %d bytes", len(buf))
+			}
+		})
+	}
+}
+
 func TestPublicAPINoPanicsOnDegenerateInputs(t *testing.T) {
 	t.Run("DynamicToMapToSliceNilReceiver", func(t *testing.T) {
 		var d *litz.Dynamic

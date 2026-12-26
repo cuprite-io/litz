@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current version of the Litz serialization library.
-const Version = "v0.9.0"
+const Version = "v0.9.1"
 
 // FormatVersion is the current SBC-IPR wire format version written into
 // payload headers (byte 4). Format v2 embeds a per-struct layout

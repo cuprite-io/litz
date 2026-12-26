@@ -269,6 +269,39 @@ type GoodAliases struct {
 			wantSuccess: true,
 		},
 		{
+			name: "reject mirror name collision Foo/foo",
+			src: `package testpkg
+//litz:generate
+type Foo struct { A int }
+//litz:generate
+type foo struct { B int }`,
+			wantErrSub: `both map to mirror type "fooLitzMirror"`,
+		},
+		{
+			name: "reject duplicate marked struct name",
+			src: `package testpkg
+//litz:generate
+type Dup struct { A int }
+//litz:generate
+type Dup struct { B int }`,
+			wantErrSub: `duplicate struct "Dup"`,
+		},
+		{
+			name: "reject mirror colliding with existing type",
+			src: `package testpkg
+type fooLitzMirror struct { X int }
+//litz:generate
+type Foo struct { A int }`,
+			wantErrSub: `collides with existing type "fooLitzMirror"`,
+		},
+		{
+			name: "accept unicode first letter struct name",
+			src: `package testpkg
+//litz:generate
+type Über struct { A int }`,
+			wantSuccess: true,
+		},
+		{
 			name: "accept slice of named numeric type alias",
 			src: `package testpkg
 type TagID uint32
